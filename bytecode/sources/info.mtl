@@ -267,6 +267,7 @@ fun newInfoUpdate data=
 				else if key == 1 || key == 2 || key == 3 || key == 6 || key == 7 then _infosrc_update key val
 				else if key == 4 then set newleft = val
 				else if key == 5 then set newright = val
+				else if key == 9 then set bottomColor = ((val&4)<<14)+((val&2)<<7)+(val&1)	// bits: red green blue
 				else if key == 14 then set infotaichi = val
 				else (
 					Secho "ERROR newInfoUpdate unknown key="; Iecholn key;0

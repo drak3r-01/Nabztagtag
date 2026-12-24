@@ -272,14 +272,16 @@ fun tcptime =
 		if (nil != t.retryT) then
 		(
 			set t.retryT = (1+t.retryT);
-			if (t.retryT>10) then
+			if (t.retryT>90) then	/* tcp-backoff */
 			(
 				remtcp t;
-				Tcpw "TCP > 10 send retries => closing";
+				Tcpw "TCP: 90 s without an ack => closing";
 				call t.cbT [t TCPCLOSE nil];
 				nil
 			)
-			else resendtcp t
+			// resent at 1, 2, 4, 8, 16, 32 and 64 s: a power of two
+			else if (t.retryT & (t.retryT-1))==0 then resendtcp t
+			else 0
 		)
 		else set t.retryT=0
 	);

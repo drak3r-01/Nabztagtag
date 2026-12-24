@@ -163,8 +163,19 @@ fun ParseXML XML =
 	)
 ;;
 // Qui n'accepte que des paquets XML bien formés
+/* xml-leading-blank */
+// Index of the first character that is not a blank.
+fun XmlBlankEnd s i n =
+	if i >= n then i
+	else let strget s i -> c in
+	if c==32 || c==10 || c==13 || c==9 then XmlBlankEnd s (i+1) n else i;;
+
 fun ParseXMLPacket XML =
-    let ParseXML XML -> xml in
+    let if XML == nil then 0 else strlen XML -> n in
+    let XmlBlankEnd XML 0 n -> i in
+    if n != 0 && i >= n then [inXml:nil EndStrS:nil]	// blanks only: consumed
+    else
+    let ParseXML (if i == 0 then XML else strsub XML i nil) -> xml in
     (
         match xml.inXml with
         (ContentText Texte ->

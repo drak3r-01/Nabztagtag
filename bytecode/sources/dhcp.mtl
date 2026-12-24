@@ -52,6 +52,21 @@ fun updatedhcpleasetimes leaselen =
 	0
 ;;
 
+/* dhcp-antispoof */
+// A DHCP reply is accepted only inside a short window after we asked,
+// and only if it echoes the random transaction id we sent.
+const DHCP_ACCEPT_WINDOW=10;;	// seconds a reply is accepted after a request
+var dhcp_xid="\0\0\0\0";;
+var dhcp_reqtime=-1000000;;	// far past: nothing accepted before the first request
+fun dhcp_newreq=
+	let strnew 4 -> x in (
+		strset x 0 (random 256); strset x 1 (random 256);
+		strset x 2 (random 256); strset x 3 (random 256);
+		set dhcp_xid=x
+	);
+	set dhcp_reqtime=time;
+	0;;
+
 fun mkdhcp op netip hostip newip =
 	let 236+16+14->n in
 	let strnew n -> b in
@@ -59,6 +74,7 @@ fun mkdhcp op netip hostip newip =
 		for i=0;i<n do strset b  i 0;
 		strcpy b 0 "\1\1\6" 0 3;
 		strcpy b 12 netip 0 4;
+		strcpy b 4 dhcp_xid 0 4;	// dhcp-antispoof
 		strcpy b 12+16 mymac 0 6;
 		strcpy b 236 "\99\130\83\99\53\1" 0 6; // magic cookie + champ op
 		strset b 236+6 op; // op
@@ -122,7 +138,7 @@ fun cbnetdhcp src macfrom hostip=
 	Secholn "<dhcp"; MACecho macfrom 0 1;
 	let strget src 0 -> x in
 	let MACecho (strsub src 28 6)0 1 -> mac in
-	if x==2 && !strcmp mac mymac then
+	if x==2 && (!strcmp mac mymac) && ((time-dhcp_reqtime)<DHCP_ACCEPT_WINDOW) && (!vstrcmp src 4 dhcp_xid 0 4) then	// dhcp-antispoof
 	(
 		let IPecho (strsub src 16 4) 0 1-> newip in
 		let extractdhcp src 240 0 nil nil nil nil nil->[type lease submask dnslist gateway _] in
@@ -186,6 +202,7 @@ fun checkdhcp force =
 	(
 		Dhcpw "checkdhcp";
 		/* ask to renew the lease */
+		dhcp_newreq;
 		udpsend netip 68 ipbroadcast 67 (mkdhcp DHCP_REQUEST netip nil nil) macbroadcast;
 		set dhcp_lease_start=time;
 		if (0 != dhcp_lease_t1) then
@@ -208,7 +225,7 @@ fun startdhcp=
 		Dhcpw "really do startdhcp";
 		regudp 68 #cbnetdhcp;
 		if (!strcmp netip netip_empty) then
-			udpsend netip 68 ipbroadcast 67 (mkdhcp DHCP_DISCOVER netip nil nil) macbroadcast
+			(dhcp_newreq; udpsend netip 68 ipbroadcast 67 (mkdhcp DHCP_DISCOVER netip nil nil) macbroadcast)
 		else
 			checkdhcp 1;
 		set dhcp_client_started=1

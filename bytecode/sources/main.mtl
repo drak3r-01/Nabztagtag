@@ -59,7 +59,8 @@ proto dumpStatus 0;;
 
 #include net_vars.mtl
 
-const BYTECODE_REVISION_STR = "$Rev: 18673 $";;
+var bottomColor = 0x010001;;
+const BYTECODE_REVISION_STR = "$Rev: 30001 $";;
 fun getBytecodeRevision =
 	strsub BYTECODE_REVISION_STR 6 ((strlen BYTECODE_REVISION_STR) - 8);;
 
@@ -235,7 +236,7 @@ var SendTry = 0;;	// Permet de compter le nombre de tentative d'envoie d'une req
 // XMPP SESSION
 // ---------------------------------------------------------
 
-const XmppSessionReadTimeout = 60;; // temps maximum toléré au bout duquel on n'entend plus parler du serveur.
+const XmppSessionReadTimeout = 150;;	// nothing READ for this long: the server sends a keepalive every 45 s // temps maximum toléré au bout duquel on n'entend plus parler du serveur.
 
 proto XmppSessionStart 2;;	// Open a session (call one time)
 proto XmppSessionStop 1;;
@@ -368,8 +369,17 @@ proto xmpps_createStanza 5;;
 /*
  * Appelle XmppTcpOpen sur le port 5222
  */
+// nil (the name did not resolve) ends the chain: the original asked again, for ever.
 fun XmppTcpOpen5222 ip xSession =
-		XmppTcpOpen ip 5222 xSession
+		if ip != nil then XmppTcpOpen ip 5222 xSession else 0
+;;
+
+// xmpp_domain may be an IP address: no DNS at all then. The original only
+// took a name, looked up as a DNS SRV record first, which no home router has.
+fun XmppTcpFind xSession =
+	if isip xSession.sDomain 0 then XmppTcpOpen5222 xSession.sDomain xSession
+	else dnsreq xSession.sDomain fixarg2 #XmppTcpOpen5222 xSession;
+	0
 ;;
 
 /* 
@@ -396,7 +406,7 @@ fun XmppTcpOpen ip port xSession =
 	)
 	else(	// on est a la fin des entrees srv et on a pas reussi a se connecter -> on essaie le domaine xmpp tout court, et si ca ne fonctionne pas on retombera en BOSH
 		Xw ( strcatlist "No more SRV answears. let's try to connect directly to " :: xSession.sDomain :: nil );
-		dnsreq xSession.sDomain fixarg2 #XmppTcpOpen5222 xSession;
+		XmppTcpFind xSession;
 		0)
 	;;
 
@@ -448,7 +458,8 @@ fun XmppTcpActuallySendData xSession =
 				if (nil != newIndex) then
 					(
 						set xSession.sLastIOTime = time;	// Mise à jour
-						set xSession.sLastReadTime = time;	// Succès de l'écriture.
+						// a write accepted by our own TCP stack says nothing about the server:
+						// only a read moves sLastReadTime.
 
 						if (newIndex != index) then
 							(
@@ -983,16 +994,18 @@ fun XmppGateReconnect xSession displayLeds =
 		0
 	)else(	// on passe en BOSH ou en TCP suivant le mode duquel en vient!
 		if xSession.sGate.pActualMode == 1 then (	
-			//Xw "Now we try in BOSH";
-			set xSession.sGate.pActualMode = 2;
-			set xSession.sGate.pTry = 1;
-			set xSession.sGate.pTcpV = nil;		// On supprime le tcp
-			set xSession.sGate.pMode = pBosh;	// On passe en Bosh
-			set xSession.sGate.pStatus = pOpen;
-			let [yParent:xSession yHttpList:nil yMsgId:((time_ms*time)%1000) yServerIp:nil] -> newBosh in
-	 			set xSession.sGate.pBoshV = newBosh;	// On déclare la nouvelle structure bosh
-		dnsreq xSession.sDomain fixarg2 #XmppBoshSetUp xSession;		// On cherche l'ip du port 80
-			set xSession.sLastIOTime = time;          // Mise à jour
+			// No BOSH: this server has none, and a rabbit that went there stayed
+			// there. Three TCP tries failed: wait 5 to 35 s, then three more, for ever.
+			set xSession.sGate.pActualMode = 1;
+			set xSession.sGate.pTry = 3;
+			set xSession.sGate.pMode = pTcp;
+			set xSession.sGate.pBoshV = nil;
+			set xSession.sStatus = sClosed;
+			set xSession.sGate.pStatus = pClose;
+			match getRunState with
+			(xmppReconnectRun _ -> 0)
+			|(_ -> let random 30 -> w in
+				setRunState (xmppReconnectRun [(time_ms + 5000 + 1000 * w) xSession getRunState]); 0);
 			0
 		)else(
 			//Xw "Now we try in TCP";
@@ -1018,7 +1031,7 @@ fun XmppGateConnect xSession =
 		let [pParent:xSession pMode:pTcp pStatus:pOpening pTry:3 pTcpV:nil pBoshV:nil pActualMode:nil] -> newGate in		// On crée la structure XmppGate
 		(
 			set xSession.sGate = newGate;										// on la sauvegarde
-			DnsSrv strcatlist "_xmpp-client._tcp."::xSession.sDomain::nil fixarg3 #XmppTcpOpen xSession		// et on lance la première requête
+			XmppTcpFind xSession
 		);
 		set xSession.sLastIOTime = time;											// on met à jour la derniere action
 		0
@@ -1081,8 +1094,13 @@ fun XmppGateStreamOpened xSession =
 
 fun XmppGateStreamClosed xSession Mode =
 	// la connection a déconné. On pourrait essayer de gentiment relancer la connection, mais le plus efficace est de simplement rebooter le bunny.
-	Xw "gate stream closed, rebooting";
-	reboot 0x0407FE58 0x13fb6754
+	/* reconnect-not-reboot */
+	// Upstream rebooted here. On hardware a soft reboot re-fetches the bytecode
+	// and then dies before locate.jsp: the radio never comes back without a
+	// power cycle. Reconnect gently instead (base goes violet, 5 s + random
+	// 0-30 s, then XmppGateReconnect). 
+	Xw "gate stream closed, reconnecting";
+	XmppSessionIsDisconnected xSession
 ;;
 
 // SEND SOMETHING IN TCP OR BOSH
@@ -3203,23 +3221,23 @@ fun _configcbhttp http res=
 				if xmpp_domain != nil then
 					XmppSessionStart xmpp_domain 1; // START 1 XMPP SESSION HERE (1 == Display Leds for connexion Details)
 
-			set run = xmppLoginRun;
+			set run = if XmppGlobalSession != nil then xmppLoginRun else configstartRun;
 		
 			0
 		)
 	)
 	else
 	(
-		// l'appel à locate.jsp a échoué -> ... rebooter tout ?
-		Secholn "call to locate.jsp failed, rebooting";
-		reboot 0x0407FE58 0x13fb6754;
+		// was a reboot, which leaves the radio asleep until the rabbit is unplugged
+		Secholn "call to locate.jsp failed, retrying";
+		set run=configstartRun;
 		0
 	)
 ;;
 
 var gConfigStart = 0;;
 fun runconfigstart=
-	if netState==RT2501_S_CONNECTED && wavrunning==0 then (
+	if netState==RT2501_S_CONNECTED && wavrunning==0 && (gConfigStart==0 || (time_ms-gConfigStart)>3000) then (
 		set gConfigStart = time_ms;
 		leds_set_state LEDS_STATE_CONFIG_WAIT ;
 		set run=configwaitRun httprequest "GET" Secholn configurl nil #_configcbhttp HTTP_NORMAL
@@ -3375,6 +3393,11 @@ fun runRscLoadWait http=
 	Called when a program has to end.
 	If doNotNotify is set (!=0) then the server is not notified of the end of the program
 */
+/* sleep-after-program */
+// endOfProgram puts a rabbit that spoke in its sleep back to sleep.
+var gWokeToPlay = 0;;	// a stream ended while asleep: it announced idle
+proto startSleep 0;;
+
 fun endOfProgram doNotNotify =
 	Secholn "endOfProgram";
 	set gProcessingState = 0;
@@ -3384,9 +3407,14 @@ fun endOfProgram doNotNotify =
 		// notifier fini
 		interactivePrgmDone
 	) else (
-		// retour normal
-		set run = idleRun;
-		0
+		// retour normal -- and asleep before the program, asleep after it:
+		// the ears resetting means it WAS the sleep command, whose
+		// earResetWaitRun lies the rabbit down; a stream that announced idle
+		// means it spoke, and falls asleep again for real; else it stays asleep.
+		if !gSleepState then (set run = idleRun; 0)
+		else if earResetting then 0
+		else if gWokeToPlay then (set gWokeToPlay = 0; set gSleepState = 0; startSleep; 0)
+		else (set run = sleepRun; 0)
 	);
 	0;;
 
@@ -4184,6 +4212,7 @@ fun dochorstream=
 // boucle principale de la chorégraphie de streaming
 fun stopStream=
   Streamw "stopStream";
+	if gSleepState then set gWokeToPlay = 1;	// sleep-after-program
 	// oreilles
 	earsGoToRefPos;
 
@@ -4704,7 +4733,7 @@ fun noseled=
 fun bottomled=
 	if gSleepState == 0 then 
 	if !earDetecting then
-		(let osc time_ms>>4 -> v in led LED_BASE v*0x10001); // pulse violet
+		(let osc time_ms>>4 -> v in led LED_BASE v*bottomColor); // violet unless the server says otherwise
 	0;;
 	
 
@@ -4775,9 +4804,14 @@ fun controlrfid=
 	if ((!gItState) // disabled when interactive except ...
       || (gItState && ((g_int_mask & MASK_RFID == 0) || (gProcessingState && gProcessingWaitState)))) then // enabled when mask set or executing a waiting command
 (
-	if ((time_ms - RFIDlast) > 1000) then
+	// A tag left on the nose is one visit: do not beep and report it again every second.
+	let rfidGet -> seen in
+	if seen != nil && lastrfid != nil && !(strcmp seen lastrfid) then
+		set RFIDlast = time_ms
+	else if ((time_ms - RFIDlast) > 1000) then
 	(
-		set lastrfid = "0000000"
+		set lastrfid = "0000000";
+		0
 	);
 	let checkRfidPresence -> rfid in
 	if rfid!=nil then
@@ -4877,6 +4911,24 @@ fun controlprogramwait =
  	controlrfid
 ;;
 
+// Asleep, the head and the tags are still reported, silently and in the dark.
+// The original read neither, so nothing in the room could wake the rabbit.
+fun controlsleep=
+	let buttongetevent -> ev in
+	if ev==BUTTON_CLIC || ev==BUTTON_DCLIC then XmppSessionSendButtonMsg ev 0 nil;
+	// one report per tag: forgotten only once the reader is empty
+	let rfidGet -> rfid in
+	if rfid==nil then (
+		set lastrfid = "0000000"; 0
+	) else if (ParseRfid rfid) == 0 then (
+		set lastrfid = "0000000"; 0
+	) else if (strcmp rfid lastrfid) then (
+		set lastrfid=rfid;
+		set RFIDlast = time_ms;
+		httprequest "GET" rfidurl rfid nil #_cbrfidhttp HTTP_NORMAL; 0
+	) else 0;
+	0;;
+
 fun dumpStatus=
 	Secholn "//--- status ---";
 	Secho "earDetecting="; Iecholn earDetecting;
@@ -4893,6 +4945,7 @@ const CONTROL_WAIT=1;;
 const CONTROL_PLAY=2;;
 const CONTROL_INTERACTIF=3;;
 const CONTROL_PROGRAMWAIT=4;;
+const CONTROL_SLEEP=5;;
 
 
 fun getRunState =
@@ -4932,7 +4985,12 @@ fun loop=
 	(initW -> nil)
 	|(_ ->
 		Secholn "######### wifi lost";
-		set wifi=reconnectW;
+		// Not reconnectW: it replays `hd wifiscans`, the scan restored by
+		// envrestore from boot. An AP that came back on another channel
+		// or BSSID is never found again. initW scans for the configured
+		// SSID, then authenticates, then DHCP.
+		set wifiscans=nil;
+		set wifi=initW;
 		earStop 1; // make sure that ears are not moving while we're reconnecting.
 		0
 	);
@@ -4965,8 +5023,8 @@ fun loop=
 				|(_ -> 0);
 		CONTROL_WAIT)|
 
-	( idleRun -> earRun;infoRun;bottomled;noseled;runIdle;CONTROL_WAIT) |
-	( sleepRun -> earRun;runIdle;0) |
+	( idleRun -> earRun;earSetWaitAndDetectMode /* ears-rearm */;infoRun;bottomled;noseled;runIdle;CONTROL_WAIT) |
+	( sleepRun -> earRun;runIdle;CONTROL_SLEEP) |
 	
 	( rscLoadNextRun -> earRun;infoRun;bottomled;noseled;runRscLoadNext; CONTROL_WAIT)|
 	( rscLoadWaitRun http-> earRun;infoRun;bottomled;noseled;runRscLoadWait http;CONTROL_WAIT)|
@@ -4988,6 +5046,8 @@ fun loop=
 		(if (!gItState) then controlplay else controlinteractif)
 	else if keymanager==CONTROL_PROGRAMWAIT then
 		controlprogramwait
+	else if keymanager==CONTROL_SLEEP then
+		controlsleep
 	else
 		buttongetevent
 	;

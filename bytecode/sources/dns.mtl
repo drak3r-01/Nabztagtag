@@ -117,14 +117,16 @@ fun parseans s i n=
 		else parseans s (j+10+strgetword s j+8) n-1
 	);;
 
+/* dns-antispoof */
+const DNS_MAX_RR=16;;	// most records we will walk in a reply
 fun parsemsg s=
 	let strgetword s 0 -> id in
 	let strgetword s 2 -> code in
 	let strgetword s 4 -> nbqu in
 	let strgetword s 6 -> nbans in
 	if nbans==0 then nil
-	else let parsequs s 12 nbqu -> i in
-		parseans s i nbans
+	else let parsequs s 12 (if nbqu>DNS_MAX_RR then DNS_MAX_RR else nbqu) -> i in
+		parseans s i (if nbans>DNS_MAX_RR then DNS_MAX_RR else nbans)
 ;;
 
 fun filterdns src=
@@ -180,7 +182,7 @@ fun dnsremoveipfromcache iptoremove =
 //  cb: le callback à appeler
 fun dnsreq domain cb=
 	Dnsw "dnsreq("; Secho domain; Secholn ")";
-	set dnsid=(if dnsid==nil then time_ms else (dnsid+1));
+	set dnsid=(random 65536);	// dns-antispoof: unpredictable query id
 	let listswitchstr ldns domain -> [ ip time_valid ] in
 		if (ip!=nil && time < time_valid)
 			then (Dnsw "ip dans le cache"; call cb[ip])
@@ -216,7 +218,7 @@ fun dnsChangeIdInTrame oldTrame newId =
 fun dnsAskNextServer x =
 	Dnsw strcatlist ("DNS -- pas de reponse pour la requete " :: (itoa x.idD) :: " donc on en essaie un autre. dns numero " :: (itoa x.idxDnsD+1) :: " -> " :: (webip listnth netdnslist (x.idxDnsD+1)) :: nil);
 	let (listnth netdnslist (x.idxDnsD+1)) -> netdns in
-	let (dnsChangeIdInTrame x.reqD (set dnsid=(dnsid+1))) -> newtrame in
+	let (dnsChangeIdInTrame x.reqD (set dnsid=(random 65536))) -> newtrame in
 	(
 		Dnsw strcatlist ("la nouvelle requete a le numero " :: (itoa dnsid) :: nil);
 		udpsend netip DNSLOCAL netdns 53 newtrame nil;
@@ -235,9 +237,9 @@ fun selectbyid d v= d.idD==v;;
 fun cbnetdns msg mac ipfrom= 
 	Dnsw strcatlist "cbnetdns [" :: msg :: "]" :: nil; 
 	let strgetword msg 0 -> id in
-	let parsemsg msg -> [ ip ttl ] in
 	let hd select ldnsreq id #selectbyid -> x in
 	if x!=nil then
+	let parsemsg msg -> [ ip ttl ] in	// dns-antispoof: parse only a reply we asked for
 	(
 		Dnsw strcatlist ("on recoit une reponse pour une question dns, id " :: (itoa id) :: ", ip = " :: (if nil!=ip then ip else "nil") :: " pour le domaine " :: x.domainD :: nil);
 		Dnsw strcatlist ("cette requete etait avec le serveur numero " :: (itoa x.idxDnsD) :: ", c'est a dire l'ip " :: (webip listnth netdnslist (x.idxDnsD)) :: nil);
@@ -337,7 +339,7 @@ fun DnsSrvCb NotUse cb=
 
 // REQUETE DNS SRV
 fun DnsSrv Request CallBack=
-	set dnsid=if dnsid==nil then time_ms%9999 else dnsid+1;	// ON MET l'ID pour identifier par la suite
+	set dnsid=(random 65536);	// dns-antispoof: unpredictable query id
 	Dnsw strcatlist "requete DNS SRV. dnsid=" :: (itoa dnsid) :: nil;
 	Dnsw dnslisttostr;
 	let filterdns Request -> domain in
