@@ -172,7 +172,7 @@ async function load(redraw) {
   }
 }
 
-$('#platform').textContent = location.origin + '/vl'
+$('#platform').textContent = location.host + '/vl'
 $('#which').onchange = e => { mac = e.target.value; load(true) }
 $('#say').onsubmit = e => { e.preventDefault(); act('say', e.target.v.value) }
 $('#play').onsubmit = e => { e.preventDefault(); act('play', e.target.v.value) }
