@@ -1,0 +1,16 @@
+services:
+  nabaztag:
+    build: .
+    container_name: nabaztag
+    restart: unless-stopped
+    ports:
+      - "80:80"      # page web et lapin
+      - "5222:5222"  # connexion permanente du lapin, port imposé
+    environment:
+      TZ: Europe/Paris
+      PASSWORD: ${PASSWORD:-}               # mot de passe de la page web, vide = aucun
+      SERVER_ADDRESS: ${SERVER_ADDRESS:-}   # utile seulement si le lapin ne trouve pas le serveur
+    volumes:
+      - data:/data
+volumes:
+  data:

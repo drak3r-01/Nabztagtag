@@ -1,0 +1,24 @@
+name: test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - run: bytecode/build.sh --check
+      - run: go vet ./... && go test -race ./...
+        working-directory: server
+      - name: Docker image
+        run: |
+          docker build -t nabaztag .
+          docker run -d --name nabaztag -p 8080:80 nabaztag
+          sleep 2
+          curl -fsS -o /tmp/bootcode "http://127.0.0.1:8080/vl/bc.jsp?v=0.0.0.12"
+          cmp /tmp/bootcode server/bootcode.bin
+          docker exec nabaztag espeak-ng -v fr -w /dev/null "Bonjour"
