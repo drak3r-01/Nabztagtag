@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terrier</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1f7,#17141c);--card:light-dark(#fff,#221e2a);--ink:light-dark(#241d2e,#ece7f3);--soft:light-dark(#665c74,#a79db6);--line:light-dark(#ddd5e6,#3a3346);--main:light-dark(#6b35a8,#b98cf0);--onmain:light-dark(#fff,#1c1326)}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:1rem;max-width:58rem;font:1rem/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:baseline;margin-bottom:1rem}
+h1{font-size:1.5rem;margin:0}h2{font-size:1.1rem;margin:0 0 .75rem}
+main{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));align-items:start}
+section{background:var(--card);border:1px solid var(--line);border-radius:.75rem;padding:1rem;min-width:0}
+.wide{grid-column:1/-1}
+label{display:block;margin:.5rem 0;color:var(--soft);font-size:.9rem}
+label.check{display:flex;gap:.5rem;align-items:center;color:var(--ink);font-size:1rem}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.5rem;padding:.5rem .6rem;min-height:2.6rem;max-width:100%}
+input:not([type=checkbox]):not([type=range]):not(.time),select,textarea{width:100%}
+input[type=checkbox]{min-height:0;width:1.1rem;height:1.1rem}
+input[type=range]{width:100%;padding:0}
+button{cursor:pointer}button.main{background:var(--main);color:var(--onmain);border-color:var(--main);font-weight:600}
+:focus-visible{outline:2px solid var(--main);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
+.line{display:grid;gap:.5rem;padding:.75rem 0;border-top:1px solid var(--line)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.days{display:flex;flex-wrap:wrap;gap:.25rem .75rem}.days label{margin:0;display:flex;gap:.25rem;align-items:center}
+#ambient{display:grid;grid-template-columns:1fr 1fr;gap:0 .5rem}
+.soft{color:var(--soft);font-size:.9rem}code{overflow-wrap:anywhere}
+#msg{position:sticky;bottom:1rem;margin:1rem auto 0;width:fit-content;max-width:100%;background:var(--ink);color:var(--bg);padding:.5rem 1rem;border-radius:.5rem}
+#msg:empty{display:none}[hidden]{display:none!important}audio{width:100%}
+</style>
+<header>
+  <h1 id="title">Terrier</h1>
+  <span id="state" class="soft"></span>
+  <select id="which" aria-label="Lapin" style="width:auto" hidden></select>
+</header>
+<section id="empty" hidden>
+  <h2>Aucun lapin pour l'instant</h2>
+  <p>Débranchez le lapin, gardez sa tête appuyée en le rebranchant jusqu'à ce qu'il devienne bleu, rejoignez son réseau Wi-Fi <b>Nabaztag…</b>, ouvrez <code>http://192.168.0.1</code> et mettez dans <b>Violet Platform</b> :</p>
+  <p><code id="platform"></code></p>
+</section>
+<main id="main" hidden>
+  <section>
+    <h2>Parler et jouer</h2>
+    <form id="say"><label>Texte à dire<textarea name="v" rows="3" required></textarea></label><button class="main">Dire</button></form>
+    <form id="play"><label>Radio ou son (adresse MP3)<input name="v" type="url" required placeholder="https://…"></label>
+      <div class="row"><button class="main">Écouter</button><button type="button" data-do="stop">Arrêter</button></div></form>
+    <label>Fichier MP3 ou WAV<input id="file" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav"></label>
+    <label>Jingle d'origine<select id="jingle"></select></label>
+    <button id="playjingle">Jouer le jingle</button>
+    <div id="rec" hidden><p class="soft">Dernier enregistrement (tête maintenue appuyée)</p><audio controls preload="none"></audio></div>
+  </section>
+  <section>
+    <h2>Oreilles et lumières</h2>
+    <div class="pair"><label>Oreille gauche<input id="left" type="range" min="0" max="16" value="0"></label>
+      <label>Oreille droite<input id="right" type="range" min="0" max="16" value="0"></label></div>
+    <div class="row"><button id="ears">Bouger les oreilles</button><button data-do="dance">Danser</button><button data-do="time">Dire l'heure</button><button data-do="weather">Dire la météo</button></div>
+    <div class="row"><button data-do="sleep">Endormir</button><button data-do="wake">Réveiller</button></div>
+    <div id="ambient"></div>
+  </section>
+  <form id="settings" class="wide" style="display:contents">
+    <section>
+      <h2>Réglages</h2>
+      <label>Nom<input name="name" required maxlength="60"></label>
+      <label>Ville<input name="city" placeholder="Paris"></label>
+      <label class="check"><input type="checkbox" name="showWeather">Météo sur le ventre</label>
+      <label class="check"><input type="checkbox" name="showAir">Qualité de l'air sur le ventre</label>
+      <label class="check"><input type="checkbox" name="clock">Annoncer chaque heure</label>
+      <div class="pair"><label>Vitesse de la voix<input name="speed" type="number" min="80" max="300"></label><label>Hauteur de la voix<input name="pitch" type="number" min="0" max="99"></label></div>
+      <label>Voix<input name="voice" required pattern="[a-zA-Z0-9+_\-]+"></label>
+      <label>Marié avec<select name="partner"></select></label>
+    </section>
+    <section>
+      <h2>Courrier</h2>
+      <p class="soft">Le ventre montre le nombre de mails non lus. Utilisez un mot de passe d'application.</p>
+      <label>Serveur IMAP<input name="mailHost" placeholder="imap.exemple.fr"></label>
+      <label>Identifiant<input name="mailUser" autocomplete="off"></label>
+      <label>Mot de passe<input name="mailPassword" type="password" autocomplete="new-password" placeholder="inchangé si vide"></label>
+      <h2 style="margin-top:1rem">Bouton de la tête</h2>
+      <div id="click"></div><div id="doubleClick"></div><div id="record"></div>
+    </section>
+    <section class="wide"><h2>Programme</h2><div id="schedule"></div><button type="button" id="addtime">Ajouter une heure</button></section>
+    <section class="wide"><h2>Ztamps et puces RFID</h2><p class="soft" id="lasttag"></p><div id="tags"></div><button type="button" id="addtag">Ajouter une puce</button></section>
+    <div class="wide"><button class="main">Enregistrer les réglages</button></div>
+  </form>
+</main>
+<div id="msg" role="status"></div>
+<script>
+const $ = s => document.querySelector(s)
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
+const ACTIONS = { none: 'Rien', say: 'Dire un texte', time: "Dire l'heure", weather: 'Dire la météo', play: 'Jouer une radio ou un son', podcast: 'Jouer le dernier épisode', news: 'Lire les titres', jingle: 'Jouer un jingle', dance: 'Danser', sleep: "S'endormir", wake: 'Se réveiller', toggle: "Dormir ou se réveiller", stop: 'Arrêter le son', repeat: "Répéter l'enregistrement", partner: "Envoyer l'enregistrement au lapin marié", webhook: 'Appeler une adresse (webhook)' }
+const NEEDS = { say: 'Texte', play: 'Adresse MP3', podcast: 'Adresse du flux RSS', news: 'Adresse du flux RSS', jingle: 'Nom du jingle', webhook: 'Adresse' }
+const DAYS = [[1, 'lun'], [2, 'mar'], [3, 'mer'], [4, 'jeu'], [5, 'ven'], [6, 'sam'], [0, 'dim']]
+const AMBIENT = [[1, 'Météo', ['soleil', 'nuages', 'brouillard', 'pluie', 'neige', 'orage']], [2, 'Bourse', ['forte baisse', 'baisse', 'légère baisse', 'stable', 'légère hausse', 'hausse', 'forte hausse']], [3, 'Trafic', ['fluide', '2', '3', '4', '5', '6', 'bouché']], [6, 'Mails', ['aucun', '1', '2', '3 et plus']], [7, 'Air', ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']], [8, 'Nez', ['éteint', 'un message', 'plusieurs messages']], [9, 'Lumière du socle', ['éteinte', 'bleu', 'vert', 'cyan', 'rouge', 'violet', 'jaune', 'blanc']], [14, 'Taï-chi', { 0: 'jamais', 40: 'parfois', 80: 'normal', 255: 'souvent' }]]
+let status, mac
+
+let timer
+function tell(text) { $('#msg').textContent = text; clearTimeout(timer); timer = setTimeout(() => $('#msg').textContent = '', 6000) }
+async function call(path, method, body, done) {
+  try {
+    const r = await fetch('api/' + path, { method, body: body instanceof Blob ? body : JSON.stringify(body) })
+    tell(r.ok ? done : 'Échec : ' + (await r.text()).trim()); return r.ok
+  } catch { tell('Le serveur ne répond pas.') }
+}
+const act = (type, value, done = 'Envoyé') => call(`rabbits/${mac}/action`, 'POST', { type, value }, done)
+const current = () => status.rabbits.find(r => r.mac === mac)
+
+function actionField(title, a = {}) {
+  const type = el('select', { ariaLabel: title }), value = el('input')
+  for (const [k, v] of Object.entries(ACTIONS)) type.append(el('option', { value: k, textContent: v }))
+  type.value = a.type || 'none'; value.value = a.value || ''
+  const show = () => { const n = NEEDS[type.value]; value.hidden = !n; value.required = !!n; value.placeholder = value.ariaLabel = n || '' }
+  type.onchange = show; show()
+  const box = el('div', {}, el('label', { textContent: title }), type, value)
+  box.read = () => ({ type: type.value, value: value.hidden ? '' : value.value })
+  return box
+}
+const removable = line => { line.append(el('button', { type: 'button', textContent: 'Retirer', style: 'justify-self:start', onclick: () => line.remove() })); return line }
+function timeLine(e = { time: '07:30', days: [] }) {
+  const time = el('input', { type: 'time', className: 'time', required: true, value: e.time, ariaLabel: 'Heure', style: 'justify-self:start' })
+  const boxes = DAYS.map(([n, name]) => { const b = el('input', { type: 'checkbox', checked: !e.days?.length || e.days.includes(n) }); b.day = n; return [b, el('label', {}, b, name)] })
+  const action = actionField('Action', e.action), line = el('div', { className: 'line' }, time, el('div', { className: 'days' }, ...boxes.map(b => b[1])), action)
+  line.read = () => ({ time: time.value, days: boxes.filter(b => b[0].checked).map(b => b[0].day), action: action.read() })
+  return removable(line)
+}
+function tagLine(id = '', t = { name: '' }) {
+  const tag = el('input', { value: id, required: true, pattern: '[0-9a-fA-F]{2,32}', placeholder: 'Numéro de la puce', ariaLabel: 'Numéro de la puce' })
+  const name = el('input', { value: t.name, placeholder: 'Nom', ariaLabel: 'Nom de la puce' })
+  const action = actionField('Action', t.action), line = el('div', { className: 'line' }, el('div', { className: 'pair' }, name, tag), action)
+  line.read = () => [tag.value.toLowerCase(), { name: name.value, action: action.read() }]
+  return removable(line)
+}
+
+function drawSettings() {
+  const s = current().settings, f = $('#settings').elements
+  for (const k of ['name', 'city', 'speed', 'pitch', 'voice']) f[k].value = s[k]
+  for (const k of ['showWeather', 'showAir', 'clock']) f[k].checked = s[k]
+  f.mailHost.value = s.mail.host; f.mailUser.value = s.mail.user; f.mailPassword.value = ''
+  f.partner.replaceChildren(el('option', { value: '', textContent: 'personne' }), ...status.rabbits.filter(r => r.mac !== mac).map(r => el('option', { value: r.mac, textContent: r.settings.name })))
+  f.partner.value = s.partner
+  $('#click').replaceChildren(actionField('Un clic', s.click)); $('#doubleClick').replaceChildren(actionField('Double clic', s.doubleClick)); $('#record').replaceChildren(actionField('Appui long (enregistre la voix)', s.record))
+  $('#schedule').replaceChildren(...(s.schedule || []).map(timeLine))
+  $('#tags').replaceChildren(...Object.entries(s.tags || {}).map(([k, v]) => tagLine(k, v)))
+  $('#ambient').replaceChildren(...AMBIENT.map(([svc, name, values]) => {
+    const sel = el('select', {}, el('option', { value: -1, textContent: '—' }), ...Object.entries(values).map(([v, t]) => el('option', { value: v, textContent: t })))
+    sel.value = s.ambient?.[svc] ?? -1
+    sel.onchange = () => call(`rabbits/${mac}/ambient`, 'POST', { [svc]: +sel.value }, 'Affiché')
+    return el('label', {}, name, sel)
+  }))
+}
+function drawState() {
+  const r = current()
+  $('#empty').hidden = !!r; $('#main').hidden = !r
+  if (!r) return
+  $('#title').textContent = r.settings.name
+  $('#state').textContent = !r.online ? 'déconnecté' : r.settings.asleep ? 'connecté, il dort' : 'connecté'
+  $('#rec').hidden = !r.recording
+  $('#lasttag').textContent = r.lastTag ? 'Dernière puce lue : ' + r.lastTag : 'Posez une puce sur le nez du lapin pour voir son numéro ici.'
+  $('#which').hidden = status.rabbits.length < 2
+  $('#which').replaceChildren(...status.rabbits.map(x => el('option', { value: x.mac, textContent: x.settings.name, selected: x.mac === mac })))
+}
+async function load(redraw) {
+  try {
+    const r = await fetch('api/status'); if (!r.ok) throw 0
+    status = await r.json()
+  } catch { $('#state').textContent = 'serveur injoignable'; return }
+  if (!current()) { mac = status.rabbits[0]?.mac; redraw = true }
+  drawState()
+  if (redraw && mac) {
+    drawSettings()
+    $('#jingle').replaceChildren(...status.jingles.map(j => el('option', { textContent: j })))
+  }
+}
+
+$('#platform').textContent = location.origin + '/vl'
+$('#which').onchange = e => { mac = e.target.value; load(true) }
+$('#say').onsubmit = e => { e.preventDefault(); act('say', e.target.v.value) }
+$('#play').onsubmit = e => { e.preventDefault(); act('play', e.target.v.value) }
+$('#playjingle').onclick = () => act('jingle', $('#jingle').value)
+document.querySelectorAll('[data-do]').forEach(b => b.onclick = async () => { await act(b.dataset.do); load() })
+$('#ears').onclick = () => call(`rabbits/${mac}/ears`, 'POST', { left: +$('#left').value, right: +$('#right').value }, 'Envoyé')
+$('#file').onchange = e => { if (e.target.files[0]) call(`rabbits/${mac}/audio`, 'POST', e.target.files[0], 'Envoyé') }
+$('#rec audio').onplay = e => { if (!e.target.src) { e.target.src = `api/rabbits/${mac}/recording?${Date.now()}`; e.target.play() } }
+$('#rec audio').onended = e => e.target.removeAttribute('src')
+$('#addtime').onclick = () => $('#schedule').append(timeLine())
+$('#addtag').onclick = () => $('#tags').append(tagLine(current().lastTag))
+$('#settings').onsubmit = async e => {
+  e.preventDefault()
+  const f = e.target.elements, read = id => $(id).firstChild.read()
+  const lines = id => [...$(id).children].map(x => x.read())
+  const ok = await call('rabbits/' + mac, 'PUT', {
+    name: f.name.value, city: f.city.value.trim(), voice: f.voice.value, speed: +f.speed.value, pitch: +f.pitch.value,
+    showWeather: f.showWeather.checked, showAir: f.showAir.checked, clock: f.clock.checked, partner: f.partner.value,
+    mail: { host: f.mailHost.value.trim(), user: f.mailUser.value, password: f.mailPassword.value },
+    click: read('#click'), doubleClick: read('#doubleClick'), record: read('#record'),
+    schedule: lines('#schedule'), tags: Object.fromEntries(lines('#tags')),
+  }, 'Réglages enregistrés')
+  if (ok) load(true)
+}
+load(true); setInterval(load, 5000)
+</script>
+</html>
