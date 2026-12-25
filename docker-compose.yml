@@ -4,8 +4,8 @@ services:
     container_name: nabaztag
     restart: unless-stopped
     ports:
-      - "80:80"      # page web et lapin
-      - "5222:5222"  # connexion permanente du lapin, port imposé
+      - "${HTTP_PORT:-80}:80"  # page web et lapin, autre port possible (voir README)
+      - "5222:5222"            # connexion permanente du lapin, port imposé
     environment:
       TZ: Europe/Paris
       PASSWORD: ${PASSWORD:-}               # mot de passe de la page web, vide = aucun

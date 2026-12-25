@@ -35,14 +35,22 @@ docker compose up -d --build
 
 La page de réglage est sur `http://<adresse IP du serveur>/`. Le nom d'utilisateur demandé par le navigateur est libre, seul le mot de passe compte.
 
-Les ports 80 et 5222 doivent être libres. Le port 5222 est imposé par le lapin.
+**Port 80 déjà pris** (cas courant sur un NAS) : choisissez-en un autre, par exemple 8080, avant de lancer le conteneur.
+
+```sh
+echo 'HTTP_PORT=8080' >> .env
+```
+
+La page est alors sur `http://<adresse IP du serveur>:8080/`, et l'adresse à donner au lapin devient `<adresse IP du serveur>:8080/vl`. Vos autres services ne bougent pas.
+
+Le port 5222, lui, doit être libre : il est imposé par le lapin.
 
 ## Brancher le lapin
 
 1. Débranchez le lapin. Appuyez sur sa tête et rebranchez-le en gardant le doigt appuyé, jusqu'à ce que ses lumières passent au bleu.
 2. Avec un téléphone ou un ordinateur, rejoignez le Wi-Fi `NabaztagXX`, puis ouvrez `http://192.168.0.1`.
 3. Choisissez votre réseau Wi-Fi, sa sécurité et sa clé.
-4. Dans les réglages avancés, remplacez « Violet Platform » par `<adresse IP du serveur>/vl`, par exemple `192.168.1.20/vl`.
+4. Dans les réglages avancés, remplacez « Violet Platform » par `<adresse IP du serveur>/vl`, par exemple `192.168.1.20/vl`, ou `192.168.1.20:8080/vl` si vous avez changé de port (40 caractères au plus, sans `http://`).
 5. Enregistrez. Le lapin redémarre, télécharge son programme et apparaît sur la page de réglage.
 
 Aucun nom de domaine ni réglage DNS n'est nécessaire.
@@ -80,6 +88,7 @@ L'ancienne API de Violet (`/vl/FR/api.jsp`) répond aussi, pour les vieux script
 
 - Une coupure du serveur ou du Wi-Fi ne bloque plus le lapin et ne le fait plus redémarrer : il se reconnecte seul.
 - Une adresse IP suffit comme serveur. Le programme d'origine demandait un nom de domaine et des enregistrements DNS.
+- Le serveur peut être sur un autre port que le 80 sans réglage de plus.
 - Les réponses DHCP et DNS sont vérifiées, et une connexion morte est détectée en 2 minutes et demie.
 - Un Ztamp laissé sur le nez est lu une fois, au lieu de biper à chaque seconde.
 - Le bouton et les Ztamps sont signalés même quand le lapin dort.
@@ -99,6 +108,7 @@ Le lapin télécharge ce programme en mémoire à chaque démarrage. Seuls votre
 
 | Variable | Défaut | Rôle |
 |---|---|---|
+| `HTTP_PORT` | `80` | port de la page web et du lapin sur votre machine |
 | `TZ` | `Europe/Paris` | fuseau horaire |
 | `PASSWORD` | aucun | mot de passe de la page et de l'API |
 | `SERVER_ADDRESS` | déduite | adresse donnée au lapin, si la détection se trompe |
