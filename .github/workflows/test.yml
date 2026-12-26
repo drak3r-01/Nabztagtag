@@ -29,7 +29,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi
       - run: pip install unicorn
       - run: firmware/build.sh
-      - run: firmware/original/build.sh
+      - run: firmware/original/build.sh /tmp/lapin && python3 firmware/original/test_boot.py /tmp/lapin
   # The real weather, news, podcast and voice services: they can be down, so a
   # failure here does not fail the run.
   live:

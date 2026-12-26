@@ -18,66 +18,62 @@ ENTRY(Reset_Handler)
 
 SECTIONS
 {
-  /* first section is .text which is used for code */
   .text :
   {
-    *(.intvec)
+    KEEP(*(.intvec))
     *(.startup.*)
-    *(.text.*)                   /* remaining code */
-    *(.glue_7t) *(.glue_7)
+    *(.text .text.*)
+    *(.glue_7t) *(.glue_7) *(.v4_bx)
   } >IntROM
-  . = ALIGN(4);
 
-  /* .rodata section which is used for read-only data (constants) */
-  .rodata :
-  {
-    *(.rodata.*)
-  } >IntROM
-  . = ALIGN(4);
+  .rodata : { *(.rodata .rodata.*) } >IntROM
 
-  /* Bytecode */
-  .bytecode :
-  {
-    *(.bytecode.*)
-  } >IntROM
-  _etext = . ;
+  .bytecode : { KEEP(*(.bytecode.*)) } >IntROM
+  . = ALIGN(4);
+  _etext = . ;                     /* init.s copies .data word by word from here */
   PROVIDE (etext = .);
 
-  /* .data section which is used for initialized data */
   .data : AT (_etext)
   {
     _data = . ;
-    *(.data.*)
-      . = ALIGN(4);
-    *(.ramfunc)
+    *(.data .data.*)
+    *(.ramfunc .ramfunc.*)
     SORT(CONSTRUCTORS)
+    . = ALIGN(4);
+    _edata = . ;
   } >IntRAM
-  . = ALIGN(4);
-  _edata = . ;
-   PROVIDE (edata = .);
+  PROVIDE (edata = .);
 
-  /* .bss section which is used for uninitialized data */
+  /* Two 4 KB scratch buffers that would not fit beside the stacks in the 16 KB
+     of internal RAM. External RAM below the USB pool (0xD0008000). Not zeroed. */
+  .extbss (NOLOAD) :
+  {
+    *(.bss.audioFifoPlay)
+    *(.bss.buffer_temp)
+  } >ExtRAM
+  ASSERT(SIZEOF(.extbss) >= 8192, "a scratch buffer is no longer where expected")
+  ASSERT(SIZEOF(.extbss) <= 0x8000, ".extbss overlaps the USB pool")
+
   .bss (NOLOAD):
   {
+    . = ALIGN(4);
     __bss_start = . ;
     __bss_start__ = . ;
-    *(.bss)
+    *(.bss .bss.*)
     *(COMMON)
-    } >IntRAM
-  . = ALIGN(4);
-  __bss_end__ = . ;
+    . = ALIGN(4);
+    __bss_end__ = . ;
+  } >IntRAM
 
-  /* Stack */
-  . = ALIGN(4);
+  /* Stacks, 0x1680 bytes from the top (sys/asm/init.s) */
   PROVIDE(__stack_start__ = ALIGN(ORIGIN(IntRAM)+LENGTH(IntRAM),8));
-  /* Check in 76405x_cstartup for the stack size) */
   PROVIDE(__stack_end__ = ALIGN(__stack_start__ - 0x1680 +8 ,8));
+  ASSERT(__bss_end__ <= __stack_start__ - 0x1680, "RAM variables reach the stacks")
 
-  /* Heap */
-  . = ALIGN(4);
-  PROVIDE(__heap_start__ = .);
+  PROVIDE(__heap_start__ = __bss_end__);
   PROVIDE(__heap_end__ = ALIGN(__stack_end__ - 0x100  ,8));
 
+  . = __bss_end__;
   _end = .;
   PROVIDE (end = .);
 

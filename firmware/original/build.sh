@@ -13,6 +13,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 ../../bytecode/compiler/mtl_comp.py boot/boot.
 python3 - "$out" <<'PY'
 import sys
 d = open(sys.argv[1] + "/boot.bin", "rb").read()
+# the compiler writes the 13-byte "amber..." header of a downloaded program; the VM
+# wants the program alone
+assert d[:5] == b"amber"
+d = d[13:]
 open(sys.argv[1] + "/dumpbc.c", "w").write(
     '#include <stdint.h>\n'
     'const uint8_t dumpbc[] __attribute__((section(".bytecode.boot"), aligned(4))) = {%s};\n'
