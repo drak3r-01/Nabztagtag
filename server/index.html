@@ -338,7 +338,7 @@ function drawState() {
       chor ? el('button', { type: 'button', textContent: 'Modifier', onclick: async () => openChor(name, await (await fetch(url)).text()) }) : '',
       el('button', { type: 'button', textContent: 'Effacer', onclick: async () => { if (confirm(`Effacer « ${name} » ?`) && await call('library/' + encodeURIComponent(name), 'DELETE', undefined, 'Effacé')) load() } })))
   }))
-  const ssid = b => { try { return new TextDecoder().decode(Uint8Array.from(atob(b), c => c.charCodeAt(0))) } catch { return '' } }
+  const ssid = b => { try { /* the rabbit's own padding is wrong */ return new TextDecoder().decode(Uint8Array.from(atob(b.replace(/=+$/, '')), c => c.charCodeAt(0))) } catch { return '' } }
   const facts = [['Adresse MAC', mac.match(/../g).join(':')], ['Connexion', r.online ? 'depuis le ' + when(r.since) : 'aucune'], ['Adresse IP', state.net_ip], ['Wi-Fi', state.wifi_ssid && ssid(state.wifi_ssid)],
     ['Sécurité du Wi-Fi', ['aucune', 'WEP 64', 'WEP 128', 'WPA'][state.wifi_crypt]], ['Serveur réglé', state.server_url], ['Programme du lapin', state.bytecode_revision], ['Programme du serveur', status.bytecode]]
   $('#facts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v || (r.online ? 'il le dira une fois au repos' : 'pas encore connu') })]))
