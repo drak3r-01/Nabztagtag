@@ -1,0 +1,5 @@
+# Le firmware d'origine, compilé avec un compilateur actuel
+
+**Ne pas flasher.** Cette construction compile (107 316 octets sur 126 976 avec GCC 13), mais son plan mémoire est faux : le script d'édition de liens ne ramasse que `.bss`, pas les sections `.bss.*`. Elles ne sont pas mises à zéro au démarrage et débordent sur les piles (16 Ko de RAM interne). Naboot a documenté la même panne sur de vrais lapins. À corriger en premier dans le portage, en sortant les deux tampons de 4 Ko (`audioFifoPlay`, `buffer_temp`) de la RAM interne.
+
+Sources : [RedoXyde/nabgcc](https://github.com/RedoXyde/nabgcc), branche `wpa2`, commit `2c05b53`, licence MIT, reprises de la copie de [ClaraVnk/nabaztag](https://github.com/ClaraVnk/nabaztag) et non modifiées. C'est le code de Violet porté sur GCC. Certains fichiers gardent un en-tête de droits d'Oki (le fabricant de la puce) ou le pilote radio Ralink écrit pour Violet, sans licence propre : sans souci pour un usage chez soi, à vérifier avant de rediffuser une image.

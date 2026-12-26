@@ -26,9 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi
       - run: pip install unicorn
       - run: firmware/build.sh
+      - run: firmware/original/build.sh
   # The real weather, news, podcast and voice services: they can be down, so a
   # failure here does not fail the run.
   live:
