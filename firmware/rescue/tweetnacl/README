@@ -1,0 +1,2 @@
+TweetNaCl 20140427, public domain, https://tweetnacl.cr.yp.to/
+Only change: WDT_KICK() in the two long loops.

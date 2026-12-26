@@ -1,6 +1,6 @@
 # Nouveau firmware du lapin (en cours)
 
-**Rien ici n'est à flasher.** Seuls le choix au démarrage et les règles de mise à jour existent, essayés sur PC et sur un processeur ARM7 émulé, jamais sur un lapin.
+**Rien ici n'est à flasher.** La garde et le secours existent, essayés sur PC et sur un processeur ARM7 émulé, jamais sur un lapin. L'application n'existe pas encore.
 
 ## La puce
 
@@ -27,7 +27,22 @@ La garde lance le secours si l'application est incomplète ou abîmée, si on ti
 | Bug dans la garde ou le secours | peut briquer, ou retirer la possibilité de se réparer | ils doivent être essayés sur lapin avant tout |
 | Flash usée qui n'écrit plus | rien à faire | |
 
-La taille du secours est une **estimation** : les pilotes d'origine nécessaires (USB, radio, Wi-Fi) pèsent 29 Ko compilés avec GCC 13 `-Os`, il reste à ajouter le réseau, la vérification de signature, le WPA2 et la page de réglage. Naboot a constaté que `-Os` ne marchait pas sur un vrai lapin : avec `-O1` tout sera un peu plus gros.
+## Le secours (`rescue/`)
+
+47 932 octets sur 53 248. Il lit les réglages Wi-Fi et l'adresse du serveur là où la page de réglage de Violet les enregistre, demande une adresse (DHCP ou fixe), télécharge `http://<serveur>/vl/fw/app.bin`, vérifie sa signature Ed25519, écrit la zone application et redémarre. Il utilise les pilotes d'origine de Violet (USB, radio, WPA) et une petite pile réseau écrite pour lui.
+
+| Essai | Ce qu'il couvre | Ce qu'il ne couvre pas |
+|---|---|---|
+| `rescue/test.sh` | la pile réseau contre le TCP de Linux avec des trames perdues, 20 000 sessions de trames abîmées, la signature | la puce |
+| `rescue/test_fallback.sh` | les vrais binaires garde et secours, du démarrage sur une application vide jusqu'au lancement de la nouvelle | **la radio et le Wi-Fi** (remplacés), la durée réelle, la vraie flash |
+
+Il manque au secours :
+
+- **WPA2** : il ne sait rejoindre que les réseaux du firmware d'origine (ouvert, WEP, WPA-TKIP).
+- **Une page de réglage** : si le Wi-Fi ou l'adresse du serveur change, il ne peut pas l'apprendre.
+- **Un vrai aléa** pour l'échange WPA (il est prévisible, comme à l'origine).
+
+La clé publique qui accepte les mises à jour est donnée à la construction (`rescue/build.sh <dossier> <clé>`). La clé privée reste chez le propriétaire, jamais dans le dépôt : la perdre interdit toute mise à jour.
 
 ## Contraintes pour le secours et l'application
 
@@ -42,5 +57,7 @@ C, comme l'original : le code de Violet (environ 17 000 lignes, pilotes radio et
 ## Essayer
 
 ```sh
-firmware/build.sh   # gcc, gcc-arm-none-eabi, pip install unicorn
+firmware/build.sh                  # gcc, gcc-arm-none-eabi, pip install unicorn
+firmware/rescue/test.sh            # root ou sudo, pip install cryptography
+firmware/rescue/test_fallback.sh   # idem
 ```
