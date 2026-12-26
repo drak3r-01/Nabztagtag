@@ -22,3 +22,27 @@ jobs:
           curl -fsS -o /tmp/bootcode "http://127.0.0.1:8080/vl/bc.jsp?v=0.0.0.12"
           cmp /tmp/bootcode server/bootcode.bin
           docker exec nabaztag espeak-ng -v fr -w /dev/null "Bonjour"
+  # The real weather, news, podcast and voice services: they can be down, so a
+  # failure here does not fail the run.
+  live:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: The voice services of docker-compose.yml
+        run: |
+          printf 'services:\n  piper:\n    ports: ["10200:10200"]\n  whisper:\n    ports: ["10300:10300"]\n' > /tmp/ports.yml
+          docker compose -f docker-compose.yml -f /tmp/ports.yml --profile voix up -d piper whisper
+      - run: go test -v -run TestLive .
+        working-directory: server
+        env:
+          LIVE: 1
+          TTS_SERVER: 127.0.0.1:10200
+          ASR_SERVER: 127.0.0.1:10300
+      - if: always()
+        run: docker compose --profile voix logs --tail 40

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,13 +20,18 @@ import (
 
 // Action is what a click, a tag, the clock or the page can make a rabbit do.
 type Action struct {
-	Type  string `json:"type"`
-	Value string `json:"value,omitempty"`
+	Type    string `json:"type"`
+	Value   string `json:"value,omitempty"`
+	Minutes int    `json:"minutes,omitempty"` // a sound stops by itself after that long
 }
 
+// Schedule runs an action at Time or, with Every, from Time to Until.
 type Schedule struct {
 	Time   string `json:"time"` // "07:30"
-	Days   []int  `json:"days"` // 0 is Sunday; empty is every day
+	Until  string `json:"until,omitempty"`
+	Every  int    `json:"every,omitempty"`  // minutes
+	Random bool   `json:"random,omitempty"` // at chance, about that often
+	Days   []int  `json:"days"`             // 0 is Sunday; empty is every day
 	Action Action `json:"action"`
 }
 
@@ -50,6 +56,11 @@ type Rabbit struct {
 	ShowWeather bool           `json:"showWeather"`
 	ShowAir     bool           `json:"showAir"`
 	Clock       bool           `json:"clock"`
+	SayMail     bool           `json:"sayMail"`
+	Stock       string         `json:"stock"`     // a Yahoo Finance symbol, such as ^FCHI
+	Palette     int            `json:"palette"`   // colours while it plays: 0 at random, else 1 to 7
+	Signature   string         `json:"signature"` // jingle before it speaks
+	Sayings     []string       `json:"sayings"`   // the owner's own surprises
 	Mail        Mailbox        `json:"mail"`
 	Partner     string         `json:"partner"`
 	Click       Action         `json:"click"`
@@ -58,15 +69,52 @@ type Rabbit struct {
 	Tags        map[string]Tag `json:"tags"`
 	Schedule    []Schedule     `json:"schedule"`
 
-	Ambient map[int]int `json:"ambient"` // what its belly and nose show
-	Asleep  bool        `json:"asleep"`
+	State
+}
+
+// State is what the rabbit's life changes, and the settings page never sends.
+type State struct {
+	Ambient   map[int]int       `json:"ambient"` // what its belly and nose show
+	Asleep    bool              `json:"asleep"`
+	Inbox     []Message         `json:"inbox"`
+	Bookmarks map[string]mark   `json:"bookmarks"` // where a book was left
+	Counters  map[string]count  `json:"counters"`  // chrono, counter, remember
+	Seen      map[string]string `json:"seen"`      // last title read, per feed
+	Stats     map[string]int    `json:"stats"`     // since the last summary
+}
+
+type Message struct {
+	ID    string    `json:"id"`
+	From  string    `json:"from"`
+	At    time.Time `json:"at"`
+	Text  string    `json:"text,omitempty"`
+	Audio string    `json:"audio,omitempty"` // file in the messages folder
+	Read  bool      `json:"read"`
+}
+
+type mark struct {
+	Track, At int
+}
+
+type count struct {
+	N  int
+	At time.Time
+}
+
+func (r Rabbit) unread() (n int) {
+	for _, m := range r.Inbox {
+		if !m.Read {
+			n++
+		}
+	}
+	return n
 }
 
 func defaultRabbit(mac string) *Rabbit {
 	return &Rabbit{
 		Name: "Lapin " + mac[8:], Voice: "fr", Speed: 150, Pitch: 60,
 		Click: Action{Type: "time"}, DoubleClick: Action{Type: "weather"}, Record: Action{Type: "repeat"},
-		Tags: map[string]Tag{}, Ambient: map[int]int{svcTaichi: 40},
+		Tags: map[string]Tag{}, State: State{Ambient: map[int]int{svcTaichi: 40}},
 	}
 }
 
@@ -77,6 +125,8 @@ type seenTag struct {
 
 type Server struct {
 	password, address string
+	ttsServer         string // Wyoming servers: a natural voice, speech recognition
+	asrServer         string
 	file              string
 	store             *store
 
@@ -86,13 +136,35 @@ type Server struct {
 	streams  map[string]*context.CancelFunc // stops the stream a rabbit is playing
 	records  map[string][]byte              // last recording, as the rabbit sent it
 	lastTag  map[string]seenTag
+	playing  map[string]*playlist // what a rabbit in interactive mode plays
+	mails    map[string]int       // unread mails at the last look
+	events   []Event
+}
+
+// Event is a line of the page's journal.
+type Event struct {
+	At   time.Time `json:"at"`
+	MAC  string    `json:"mac"`
+	Text string    `json:"text"`
+}
+
+const maxEvents = 300
+
+func (s *Server) note(mac, format string, args ...any) {
+	e := Event{time.Now(), mac, fmt.Sprintf(format, args...)}
+	slog.Info(e.Text, "mac", mac)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.events = append(s.events[max(0, len(s.events)-maxEvents+1):], e)
 }
 
 func newServer(file string) (*Server, error) {
 	s := &Server{file: file, store: newStore(), rabbits: map[string]*Rabbit{}, sessions: map[string]*session{},
-		streams: map[string]*context.CancelFunc{}, records: map[string][]byte{}, lastTag: map[string]seenTag{}}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return nil, err
+		streams: map[string]*context.CancelFunc{}, records: map[string][]byte{}, lastTag: map[string]seenTag{}, playing: map[string]*playlist{}, mails: map[string]int{}}
+	for _, dir := range []string{s.dir(libraryDir), s.dir(messagesDir)} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
 	}
 	raw, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -124,17 +196,40 @@ func (s *Server) save() error {
 	return err
 }
 
+func (s *Server) dir(name string) string { return filepath.Join(filepath.Dir(s.file), name) }
+
 // rabbit returns a copy of the settings, safe to read without the lock.
-func (s *Server) rabbit(mac string) (Rabbit, bool) {
+func (s *Server) rabbit(mac string) (c Rabbit, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.rabbits[mac]
 	if r == nil {
-		return Rabbit{}, false
+		return c, false
 	}
-	c := *r
-	c.Tags, c.Ambient, c.Schedule = maps.Clone(r.Tags), maps.Clone(r.Ambient), slices.Clone(r.Schedule)
-	return c, true
+	raw, err := json.Marshal(r)
+	if err == nil {
+		err = json.Unmarshal(raw, &c)
+	}
+	return c, err == nil
+}
+
+// change edits a rabbit's settings and keeps them.
+func (s *Server) change(mac string, edit func(*Rabbit)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.rabbits[mac]
+	if r == nil {
+		return errOffline
+	}
+	edit(r)
+	return s.save()
+}
+
+func put[K comparable, V any](m *map[K]V, k K, v V) {
+	if *m == nil {
+		*m = map[K]V{}
+	}
+	(*m)[k] = v
 }
 
 func (s *Server) session(mac string) *session {
@@ -153,7 +248,7 @@ func (s *Server) register(x *session) {
 	}
 	s.mu.Unlock()
 	if old != x {
-		slog.Info("rabbit connected", "mac", x.mac)
+		s.note(x.mac, "Connecté")
 		if old != nil {
 			old.conn.Close()
 		}
@@ -162,17 +257,21 @@ func (s *Server) register(x *session) {
 
 func (s *Server) unregister(x *session) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if x.mac != "" && s.sessions[x.mac] == x {
+	gone := x.mac != "" && s.sessions[x.mac] == x
+	if gone {
 		delete(s.sessions, x.mac)
-		slog.Info("rabbit gone", "mac", x.mac)
+	}
+	s.mu.Unlock()
+	if gone {
+		s.note(x.mac, "Déconnecté")
 	}
 }
 
 func (s *Server) initBlocks(mac string) []block {
 	r, _ := s.rabbit(mac)
-	values := map[int]int{svcMessages: 0}
+	values := map[int]int{}
 	maps.Copy(values, r.Ambient)
+	values[svcMessages] = min(r.unread(), 2)
 	return []block{ambientBlock(values), sleepBlock(r.Asleep)}
 }
 
@@ -188,6 +287,9 @@ func (s *Server) push(mac, resource string, ttl time.Duration, blocks ...block) 
 
 // play runs a program once the rabbit is awake and free.
 func (s *Server) play(mac string, lines ...string) error {
+	if r, _ := s.rabbit(mac); r.Palette > 0 {
+		lines = append([]string{fmt.Sprintf("PL %d", r.Palette-1)}, lines...)
+	}
 	return s.push(mac, "idle", time.Hour, programBlock(lines...))
 }
 
@@ -209,13 +311,10 @@ func (s *Server) setAmbient(mac string, svc, value int) error {
 		s.mu.Unlock()
 		return nil
 	}
-	if r.Ambient == nil {
-		r.Ambient = map[int]int{}
-	}
 	if value < 0 {
 		delete(r.Ambient, svc)
 	} else {
-		r.Ambient[svc] = value
+		put(&r.Ambient, svc, value)
 	}
 	s.save()
 	s.mu.Unlock()
@@ -248,11 +347,28 @@ func (s *Server) setAsleep(mac string, asleep bool) error {
 }
 
 func (s *Server) moveEars(mac string, left, right int) error {
-	return s.push(mac, "urgent", time.Hour, ambientBlock(map[int]int{
-		svcEarLeft: min(max(left, 0), earMax), svcEarRight: min(max(right, 0), earMax)}))
+	left, right = min(max(left, 0), earMax), min(max(right, 0), earMax)
+	s.earsAt(mac, left, right)
+	return s.push(mac, "urgent", time.Hour, ambientBlock(map[int]int{svcEarLeft: left, svcEarRight: right}))
+}
+
+// earsAt remembers them, for the page and for when the rabbit comes back.
+func (s *Server) earsAt(mac string, left, right int) {
+	s.change(mac, func(r *Rabbit) {
+		put(&r.Ambient, svcEarLeft, left)
+		put(&r.Ambient, svcEarRight, right)
+	})
 }
 
 func (s *Server) stopStream(mac string) {
+	s.mu.Lock()
+	delete(s.playing, mac)
+	s.mu.Unlock()
+	s.cutStream(mac)
+}
+
+// cutStream ends the sound but not the playlist it is part of.
+func (s *Server) cutStream(mac string) {
 	s.mu.Lock()
 	stop := s.streams[mac]
 	s.mu.Unlock()
@@ -266,11 +382,15 @@ func (s *Server) say(mac, text string) error {
 		return errOffline
 	}
 	r, _ := s.rabbit(mac)
-	wav, err := speak(text, r)
+	wav, err := s.speak(text, r)
 	if err != nil {
 		return err
 	}
-	return s.play(mac, "ST broadcast/res/"+s.store.add(wav, "audio/x-wav"))
+	var lines []string
+	if r.Signature != "" {
+		lines = []string{"MU broadcast/sounds/" + r.Signature + ".mid", "MW"}
+	}
+	return s.play(mac, append(lines, "ST broadcast/res/"+s.store.add(wav, "audio/x-wav"))...)
 }
 
 // do runs an action. mac must be a rabbit already known.
@@ -279,41 +399,53 @@ func (s *Server) do(mac string, a Action) error {
 	if !ok {
 		return errOffline
 	}
-	slog.Info("action", "mac", mac, "type", a.Type)
-	switch a.Type {
-	case "", "none":
+	if a.Type == "" || a.Type == "none" {
 		return nil
+	}
+	slog.Info("action", "mac", mac, "type", a.Type)
+	s.change(mac, func(r *Rabbit) { put(&r.Stats, a.Type, r.Stats[a.Type]+1) })
+	limit := time.Duration(a.Minutes) * time.Minute
+	switch a.Type {
 	case "say":
 		return s.say(mac, a.Value)
 	case "play":
-		return s.playURL(mac, a.Value)
+		return s.playURL(mac, a.Value, limit)
 	case "podcast":
 		audio, err := latestEpisode(a.Value)
 		if err != nil {
 			return err
 		}
-		return s.playURL(mac, audio)
-	case "news":
-		text, err := headlines(a.Value)
+		return s.playURL(mac, audio, limit)
+	case "sound":
+		file, err := s.libraryFile(a.Value)
 		if err != nil {
 			return err
 		}
-		return s.say(mac, text)
+		return s.play(mac, "ST broadcast/stream/"+s.store.put(resource{file: file, ctype: soundType(file), mac: mac, limit: limit}))
+	case "player":
+		tracks, err := s.tracks(a.Value)
+		if err != nil {
+			return err
+		}
+		return s.startPlaylist(mac, &playlist{tracks: tracks, key: a.Value, at: r.Bookmarks[a.Value], limit: limit})
+	case "messages":
+		return s.readMessages(mac, r)
+	case "chor":
+		body, err := s.choreography(a.Value)
+		if err != nil {
+			return err
+		}
+		return s.play(mac, "CH broadcast/res/"+s.store.add(body, "application/octet-stream"))
 	case "jingle":
+		if a.Value == "" {
+			a.Value = pick(jingles())
+		}
 		if !slices.Contains(jingles(), a.Value) {
 			return errors.New("jingle inconnu")
 		}
 		return s.play(mac, "MU broadcast/sounds/"+a.Value+".mid", "MW")
 	case "dance":
 		return s.play(mac, "CH broadcast/res/"+s.store.add(randomDance(), "application/octet-stream"))
-	case "time":
-		return s.say(mac, timeSentence(time.Now()))
-	case "weather":
-		text, err := weatherSentence(r.City)
-		if err != nil {
-			return err
-		}
-		return s.say(mac, text)
 	case "sleep", "wake":
 		return s.setAsleep(mac, a.Type == "sleep")
 	case "toggle":
@@ -322,13 +454,23 @@ func (s *Server) do(mac string, a Action) error {
 		s.stopStream(mac)
 		return nil
 	case "repeat":
-		return s.playRecording(mac, mac)
+		wav := s.recording(mac)
+		if wav == nil {
+			return errors.New("aucun enregistrement")
+		}
+		return s.play(mac, "MU broadcast/res/"+s.store.add(wav, "audio/x-wav"), "MW")
 	case "partner":
-		return s.playRecording(mac, r.Partner)
+		return s.sendRecording(mac, r)
+	case "voice":
+		return s.obey(mac, r)
 	case "webhook":
 		return callWebhook(a.Value, mac, nil)
 	}
-	return fmt.Errorf("action inconnue : %q", a.Type)
+	text, err := s.sentence(mac, r, a)
+	if err != nil || text == "" {
+		return err
+	}
+	return s.say(mac, text)
 }
 
 func (s *Server) recording(mac string) []byte {
@@ -337,18 +479,10 @@ func (s *Server) recording(mac string) []byte {
 	return s.records[mac]
 }
 
-func (s *Server) playRecording(from, to string) error {
-	wav := s.recording(from)
-	if wav == nil {
-		return errors.New("aucun enregistrement")
-	}
-	return s.play(to, "MU broadcast/res/"+s.store.add(wav, "audio/x-wav"), "MW")
-}
-
 // try is do for events nobody waits an answer to.
 func (s *Server) try(mac string, a Action) {
 	if err := s.do(mac, a); err != nil {
-		slog.Warn("action failed", "mac", mac, "type", a.Type, "err", err)
+		s.note(mac, "Échec de l'action « %s » : %v", a.Type, err)
 	}
 }
 
@@ -357,7 +491,7 @@ func (s *Server) onClick(mac string, double bool) {
 	if !ok {
 		return
 	}
-	slog.Info("click", "mac", mac, "double", double)
+	s.note(mac, "%s sur la tête", map[bool]string{false: "Clic", true: "Double clic"}[double])
 	s.mu.Lock()
 	playing := s.streams[mac] != nil
 	s.mu.Unlock()
@@ -373,6 +507,8 @@ func (s *Server) onClick(mac string, double bool) {
 	}
 	if double {
 		go s.try(mac, r.DoubleClick)
+	} else if r.unread() > 0 { // its nose blinks for them
+		go s.try(mac, Action{Type: "messages"})
 	} else {
 		go s.try(mac, r.Click)
 	}
@@ -381,7 +517,8 @@ func (s *Server) onClick(mac string, double bool) {
 // onEars: two "married" rabbits keep their ears alike.
 func (s *Server) onEars(mac string, left, right int) {
 	r, _ := s.rabbit(mac)
-	slog.Info("ears moved", "mac", mac, "left", left, "right", right)
+	s.note(mac, "Oreilles bougées à la main : %d et %d", left, right)
+	s.earsAt(mac, left, right)
 	if r.Partner != "" && r.Partner != mac {
 		s.moveEars(r.Partner, left, right)
 	}
@@ -401,7 +538,7 @@ func (s *Server) onTag(mac, tag string) {
 	if last.id == tag && time.Since(last.at) < 3*time.Second {
 		return // left on the nose, a tag is reported every second
 	}
-	slog.Info("tag", "mac", mac, "tag", tag, "name", known.Name)
+	s.note(mac, "Puce lue : %s", cmp.Or(known.Name, tag))
 	go s.try(mac, known.Action)
 }
 
@@ -413,7 +550,7 @@ func (s *Server) onRecording(mac string, wav []byte) {
 	s.mu.Lock()
 	s.records[mac] = wav
 	s.mu.Unlock()
-	slog.Info("recording", "mac", mac, "bytes", len(wav))
+	s.note(mac, "Voix enregistrée")
 	if r.Record.Type != "webhook" {
 		go s.try(mac, r.Record)
 		return
@@ -431,9 +568,8 @@ func (s *Server) onRecording(mac string, wav []byte) {
 
 var reTime = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 
-// update replaces a rabbit's settings with what the page sent. State the page
-// does not own (belly, sleep, stored password) is kept.
-func (s *Server) update(mac string, n Rabbit) error {
+// check tidies settings that came from outside, or says what is wrong.
+func (n *Rabbit) check() error {
 	n.Name = strings.TrimSpace(n.Name)
 	if n.Name == "" || len(n.Name) > 60 {
 		return errors.New("nom vide ou trop long")
@@ -445,13 +581,29 @@ func (s *Server) update(mac string, n Rabbit) error {
 	if n.Partner != "" && !reMAC.MatchString(n.Partner) {
 		return errors.New("partenaire invalide")
 	}
+	if n.Palette < 0 || n.Palette > 7 || n.Signature != "" && !slices.Contains(jingles(), n.Signature) {
+		return errors.New("palette ou jingle inconnu")
+	}
 	for _, e := range n.Schedule {
-		if !reTime.MatchString(e.Time) {
-			return fmt.Errorf("heure invalide : %q", e.Time)
+		if !reTime.MatchString(e.Time) || e.Until != "" && (!reTime.MatchString(e.Until) || e.Until < e.Time) {
+			return fmt.Errorf("heure invalide : %q %q", e.Time, e.Until)
+		}
+		if e.Every < 0 || e.Every > 1440 {
+			return errors.New("répétition invalide")
 		}
 	}
+	n.Sayings = slices.DeleteFunc(n.Sayings, func(t string) bool { return strings.TrimSpace(t) == "" })
 	if n.Tags == nil {
 		n.Tags = map[string]Tag{}
+	}
+	return nil
+}
+
+// update replaces a rabbit's settings with what the page sent. State the page
+// does not own (belly, sleep, stored password) is kept.
+func (s *Server) update(mac string, n Rabbit) error {
+	if err := n.check(); err != nil {
+		return err
 	}
 	s.mu.Lock()
 	r := s.rabbits[mac]
@@ -459,7 +611,7 @@ func (s *Server) update(mac string, n Rabbit) error {
 		s.mu.Unlock()
 		return errOffline
 	}
-	n.Ambient, n.Asleep = r.Ambient, r.Asleep
+	n.State = r.State
 	if n.Mail.Password == "" && n.Mail.Host == r.Mail.Host && n.Mail.User == r.Mail.User {
 		n.Mail.Password = r.Mail.Password
 	}

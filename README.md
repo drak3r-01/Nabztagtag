@@ -57,32 +57,63 @@ Aucun nom de domaine ni réglage DNS n'est nécessaire.
 
 ## Ce que fait le lapin
 
-- Il parle (synthèse vocale sur place, sans service extérieur), joue une radio, un podcast, un MP3 ou les jingles d'origine.
-- Il donne l'heure (à la demande ou chaque heure), la météo, les nouvelles d'un flux RSS et annonce vos courriers non lus.
-- Son ventre montre la météo, la qualité de l'air et les courriers, comme à l'origine.
-- Ses oreilles se règlent depuis la page, à la main, et deux lapins mariés se recopient.
-- Bouton de la tête (clic, double clic), Ztamps et puces RFID : une action au choix pour chacun.
-- Un appui long enregistre un message, à écouter sur la page, à répéter ou à envoyer à l'autre lapin.
-- Il danse (tai-chi, chorégraphies), dort et se réveille à l'heure voulue.
-- Un programme par jour et par heure lance n'importe quelle action.
+Tout se règle depuis la page web, y compris sur téléphone.
 
-La météo et l'air viennent d'[Open-Meteo](https://open-meteo.com), gratuit et sans compte. C'est le seul service extérieur appelé par défaut, et seulement si vous donnez une ville.
+- **Parler** : texte, heure (à la demande ou chaque heure), météo, qualité de l'air, bourse, titres d'un flux RSS (tous ou seulement les nouveaux), courriers non lus.
+- **Jouer** : radio, podcast, jingles d'origine, vos propres MP3 et WAV, avec une durée maximale au choix.
+- **Lire des livres et des albums** : les oreilles passent d'une piste à l'autre, la tête met en pause, et la lecture reprend plus tard au même endroit. La valeur est un début de nom (`Conte*`), une liste (`a.mp3|b.mp3`) ou l'adresse d'un podcast.
+- **Garder des messages** : son nez clignote jusqu'à ce qu'on clique sur sa tête pour les entendre.
+- **Danser** : taï-chi, danses au hasard, et vos chorégraphies composées sur la page.
+- **S'amuser** : surprises (avec vos phrases), oracle, dés, chronomètre, compteurs, aide-mémoire, bilan.
+- **Montrer** sur son ventre la météo, l'air, la bourse, le trafic et les courriers.
+- **Réagir** au bouton (clic, double clic), aux Ztamps et aux puces RFID : une action au choix pour chacun.
+- **Écouter** : un appui long enregistre votre voix, à répéter, à envoyer à l'autre lapin, ou à comprendre comme une commande (voir plus bas).
+- **Suivre un programme** : à une heure, à intervalle régulier ou au hasard dans une plage, selon les jours.
+- **Se marier** : deux lapins recopient leurs oreilles, si chacun est réglé avec l'autre.
+
+La page montre aussi l'état du lapin (Wi-Fi, adresse, version de son programme), un journal, et permet de télécharger ou restaurer une sauvegarde des réglages.
+
+La météo et l'air viennent d'[Open-Meteo](https://open-meteo.com), gratuit et sans compte, et seulement si vous donnez une ville. La bourse vient de Yahoo Finance, par une adresse non officielle qui peut cesser de répondre.
+
+## Mettre à jour
+
+```sh
+git pull && docker compose up -d --build
+```
+
+Puis débranchez et rebranchez le lapin : il télécharge le nouveau programme à chaque démarrage. La page « Système » signale quand c'est nécessaire. Le serveur ne redémarre pas le lapin à distance, car le Wi-Fi d'un vrai lapin peut rester éteint après un tel redémarrage.
+
+## Voix naturelle et commandes vocales (facultatif)
+
+Deux programmes libres tournent à côté du serveur, chez vous : [Piper](https://hub.docker.com/r/rhasspy/wyoming-piper) pour parler et [Whisper](https://hub.docker.com/r/rhasspy/wyoming-whisper) pour comprendre. Ils demandent nettement plus de mémoire que le serveur et téléchargent leurs modèles au premier lancement. Ajoutez à `.env` :
+
+```sh
+COMPOSE_PROFILES=voix
+TTS_SERVER=piper:10200
+ASR_SERVER=whisper:10300
+```
+
+Puis relancez `docker compose up -d` et choisissez « Obéir à la voix » pour l'appui long. Il comprend par exemple « quelle heure est-il », « la météo », « dors », ou le nom donné à un Ztamp. Si Piper ne répond pas, le lapin reprend la voix simple.
 
 ## Piloter depuis Home Assistant ou un script
 
 L'adresse MAC s'écrit en minuscules sans séparateur. Avec un mot de passe, ajoutez `-u x:motdepasse`.
 
 ```sh
-curl -X POST http://192.168.1.20/api/rabbits/0019db000000/action -d '{"type":"say","value":"Le linge est prêt"}'
-curl -X POST http://192.168.1.20/api/rabbits/0019db000000/ears -d '{"left":5,"right":10}'
+R=http://192.168.1.20/api/rabbits/0019db000000
+curl -X POST $R/action -d '{"type":"say","value":"Le linge est prêt"}'
+curl -X POST $R/action -d '{"type":"play","value":"http://exemple.fr/radio.mp3","minutes":30}'
+curl -X POST $R/messages -d '{"from":"Maman","text":"Je rentre à 19 h"}'
+curl -X POST $R/ears -d '{"left":5,"right":10}'
+curl -T conte.mp3 http://192.168.1.20/api/library/conte.mp3
 curl http://192.168.1.20/api/status
 ```
 
-Actions : `say`, `time`, `weather`, `play`, `podcast`, `news`, `jingle`, `dance`, `sleep`, `wake`, `toggle`, `stop`, `repeat`, `partner`, `webhook`.
+Actions : `say`, `time`, `weather`, `air`, `news`, `freshnews`, `mail`, `stock`, `play`, `podcast`, `sound`, `player`, `jingle`, `dance`, `chor`, `messages`, `surprise`, `oracle`, `dice`, `chrono`, `counter`, `remember`, `summary`, `sleep`, `wake`, `toggle`, `stop`, `webhook`, et pour l'appui long `repeat`, `partner`, `voice`.
 
 L'action `webhook` appelle une adresse de votre choix : un Ztamp ou le bouton peut donc déclencher un scénario Home Assistant.
 
-L'ancienne API de Violet (`/vl/FR/api.jsp`) répond aussi, pour les vieux scripts.
+L'ancienne API de Violet (`/vl/FR/api.jsp` et `api_stream.jsp`) répond aussi, pour les vieux scripts.
 
 ## Ce qui est amélioré par rapport au programme officiel
 
@@ -93,15 +124,17 @@ L'ancienne API de Violet (`/vl/FR/api.jsp`) répond aussi, pour les vieux script
 - Un Ztamp laissé sur le nez est lu une fois, au lieu de biper à chaque seconde.
 - Le bouton et les Ztamps sont signalés même quand le lapin dort.
 - La couleur de la base peut être choisie par le serveur.
+- Un son demandé pendant un enregistrement ne bloque plus le lapin.
 
 Le lapin télécharge ce programme en mémoire à chaque démarrage. Seuls votre Wi-Fi et l'adresse du serveur sont enregistrés dedans, par sa propre page de réglage.
 
 ## Limites
 
-- La voix (espeak-ng) est compréhensible mais robotique.
-- Les valeurs « bourse » et « trafic » se règlent à la main ou par l'API, faute de source gratuite.
-- Les jeux interactifs de Violet ne sont pas repris.
+- La voix fournie d'office (espeak-ng) est compréhensible mais robotique.
+- Le trafic se règle à la main ou par l'API, faute de source gratuite et sans compte.
+- Non repris des services de Violet : Facebook, Twitter, le pilotage d'un ordinateur, le Mir:ror, le premier Nabaztag sans micro, les phrases dans d'autres langues que le français, et le courrier en POP3 (IMAP seulement).
 - Le volume se règle avec la molette du lapin.
+- La sauvegarde ne contient ni vos sons ni les messages enregistrés : ils sont dans le volume `data`.
 - Sans `PASSWORD`, toute personne sur votre réseau peut commander le lapin. N'ouvrez pas ce serveur sur Internet.
 
 ## Réglages du conteneur
@@ -112,9 +145,10 @@ Le lapin télécharge ce programme en mémoire à chaque démarrage. Seuls votre
 | `TZ` | `Europe/Paris` | fuseau horaire |
 | `PASSWORD` | aucun | mot de passe de la page et de l'API |
 | `SERVER_ADDRESS` | déduite | adresse donnée au lapin, si la détection se trompe |
+| `COMPOSE_PROFILES`, `TTS_SERVER`, `ASR_SERVER` | aucun | voix naturelle et commandes vocales, voir plus haut |
 | `DEBUG` | non | journal détaillé |
 
-Les réglages sont dans le volume `data`, fichier `nabaztag.json`.
+Les réglages sont dans le volume `data`, fichier `nabaztag.json`, avec vos sons dans `library`.
 
 ## Développer
 

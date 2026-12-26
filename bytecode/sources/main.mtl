@@ -60,7 +60,7 @@ proto dumpStatus 0;;
 #include net_vars.mtl
 
 var bottomColor = 0x010001;;
-const BYTECODE_REVISION_STR = "$Rev: 30001 $";;
+const BYTECODE_REVISION_STR = "$Rev: 30002 $";;
 fun getBytecodeRevision =
 	strsub BYTECODE_REVISION_STR 6 ((strlen BYTECODE_REVISION_STR) - 8);;
 
@@ -4557,8 +4557,8 @@ fun evalTrame ping_trame=
 						nil
 					)
 				) else if code == 9 then (
-					// reboot
-					reboot 0x0407FE58 0x13fb6754;
+					// was a reboot, which leaves the radio asleep until the rabbit is unplugged
+					stopEverythingAndResetToIdle;
 					nil
 				) else if code == 10 then (
 					// programs (or IDLE or SLEEP)

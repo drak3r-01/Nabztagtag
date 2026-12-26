@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -18,6 +19,10 @@ import (
 //
 //go:embed bootcode.bin
 var bootcode []byte
+
+// what the rabbit gives as its own; higher here means it has not restarted
+// since the server was updated
+var bytecodeRevision = string(regexp.MustCompile(`\$Rev: (\d+) \$`).FindSubmatch(bootcode)[1])
 
 func env(name, def string) string {
 	if v := os.Getenv(name); v != "" {
@@ -40,6 +45,7 @@ func main() {
 	}
 	srv.password = os.Getenv("PASSWORD")
 	srv.address = os.Getenv("SERVER_ADDRESS")
+	srv.ttsServer, srv.asrServer = os.Getenv("TTS_SERVER"), os.Getenv("ASR_SERVER")
 
 	xmpp, err := net.Listen("tcp", env("XMPP_LISTEN", ":5222"))
 	if err != nil {

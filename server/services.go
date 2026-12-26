@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -17,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -32,7 +34,8 @@ var (
 		DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext}}
 )
 
-func fetch(client *http.Client, ctx context.Context, u string) (*http.Response, error) {
+// fetch gets an address, from byte at on where the site allows it.
+func fetch(client *http.Client, ctx context.Context, u string, at int) (*http.Response, error) {
 	p, err := url.Parse(u)
 	if err != nil || p.Host == "" || p.Scheme != "http" && p.Scheme != "https" {
 		return nil, fmt.Errorf("adresse invalide : %q", u)
@@ -41,12 +44,15 @@ func fetch(client *http.Client, ctx context.Context, u string) (*http.Response, 
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "nabaztag-server")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; nabaztag-server)")
+	if at > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", at))
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
-	if res.StatusCode != http.StatusOK {
+	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusPartialContent {
 		res.Body.Close()
 		return nil, fmt.Errorf("%s : %s", p.Host, res.Status)
 	}
@@ -54,7 +60,7 @@ func fetch(client *http.Client, ctx context.Context, u string) (*http.Response, 
 }
 
 func fetchAll(u string) ([]byte, error) {
-	res, err := fetch(quick, context.Background(), u)
+	res, err := fetch(quick, context.Background(), u, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +80,7 @@ func (s *Server) runServices() {
 				continue
 			}
 			ran := false
-			for _, a := range due(r.Schedule, now) {
+			for _, a := range due(r.Schedule, now, r.Asleep) {
 				ran = true
 				go s.try(mac, a)
 			}
@@ -83,6 +89,9 @@ func (s *Server) runServices() {
 			}
 			if now.Minute()%5 == 0 {
 				go s.checkMail(mac, r)
+			}
+			if now.Minute()%15 == 0 && r.Stock != "" {
+				go s.checkStock(mac, r)
 			}
 			if now.Minute()%30 == 0 {
 				go s.checkSky(mac, r)
@@ -102,10 +111,33 @@ func (s *Server) macs() []string {
 	return out
 }
 
-func due(list []Schedule, now time.Time) []Action {
+func minutes(hhmm string) int {
+	t, _ := time.Parse("15:04", hhmm)
+	return t.Hour()*60 + t.Minute()
+}
+
+func due(list []Schedule, now time.Time, asleep bool) []Action {
 	var out []Action
 	for _, e := range list {
-		if e.Time == now.Format("15:04") && (len(e.Days) == 0 || slices.Contains(e.Days, int(now.Weekday()))) {
+		if len(e.Days) > 0 && !slices.Contains(e.Days, int(now.Weekday())) {
+			continue
+		}
+		at, from := now.Hour()*60+now.Minute(), minutes(e.Time)
+		if e.Every == 0 {
+			if at == from {
+				out = append(out, e.Action)
+			}
+			continue
+		}
+		until := 24*60 - 1
+		if e.Until != "" {
+			until = minutes(e.Until)
+		}
+		// repeated things would pile up in a sleeping rabbit's queue
+		if asleep || at < from || at > until {
+			continue
+		}
+		if e.Random && rand.IntN(e.Every) == 0 || !e.Random && (at-from)%e.Every == 0 {
 			out = append(out, e.Action)
 		}
 	}
@@ -117,6 +149,9 @@ func (s *Server) refresh(mac string) {
 	if r, ok := s.rabbit(mac); ok {
 		s.checkMail(mac, r)
 		s.checkSky(mac, r)
+		if r.Stock != "" {
+			s.checkStock(mac, r)
+		}
 	}
 }
 
@@ -135,6 +170,16 @@ func (s *Server) checkMail(mac string, r Rabbit) {
 	}
 	n, err := unread(r.Mail)
 	s.show(mac, svcMail, min(n, 3), err)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	before, known := s.mails[mac]
+	s.mails[mac] = n
+	s.mu.Unlock()
+	if r.SayMail && known && n > before && !r.Asleep {
+		s.try(mac, Action{Type: "mail"})
+	}
 }
 
 func (s *Server) checkSky(mac string, r Rabbit) {
@@ -316,6 +361,8 @@ type feed struct {
 }
 
 type feedItem struct {
+	GUID      string `xml:"guid"`
+	ID        string `xml:"id"`
 	Title     string `xml:"title"`
 	Enclosure []struct {
 		URL  string `xml:"url,attr"`
@@ -350,48 +397,80 @@ func readFeed(u string) ([]feedItem, error) {
 	return items, nil
 }
 
-func headlines(u string) (string, error) {
-	items, err := readFeed(u)
-	if err != nil {
-		return "", err
-	}
+func (it feedItem) key() string { return cmp.Or(it.GUID, it.ID, it.Title) }
+
+func titles(items []feedItem) string {
 	var b strings.Builder
 	for _, it := range items[:min(4, len(items))] {
 		b.WriteString(strings.TrimSpace(html.UnescapeString(it.Title)) + ".\n\n")
 	}
-	return b.String(), nil
+	return b.String()
 }
 
-func latestEpisode(u string) (string, error) {
+func headlines(u string) (string, error) {
+	items, err := readFeed(u)
+	return titles(items), err
+}
+
+// freshHeadlines gives the titles published since the last call, or nothing.
+func (s *Server) freshHeadlines(mac string, r Rabbit, u string) (string, error) {
 	items, err := readFeed(u)
 	if err != nil {
 		return "", err
 	}
+	s.change(mac, func(r *Rabbit) { put(&r.Seen, u, items[0].key()) })
+	last, known := r.Seen[u]
+	if !known {
+		return "", nil
+	}
+	if i := slices.IndexFunc(items, func(it feedItem) bool { return it.key() == last }); i >= 0 {
+		items = items[:i]
+	}
+	return titles(items), nil
+}
+
+func latestEpisode(u string) (string, error) {
+	list, err := episodes(u)
+	if err != nil {
+		return "", err
+	}
+	return list[0], nil
+}
+
+func episodes(u string) ([]string, error) {
+	items, err := readFeed(u)
+	if err != nil {
+		return nil, err
+	}
+	var list []string
 	for _, it := range items {
 		for _, e := range it.Enclosure {
 			if strings.HasPrefix(e.Type, "audio/") {
-				return e.URL, nil
+				list = append(list, e.URL)
+				break
 			}
 		}
 	}
-	return "", errors.New("aucun épisode audio dans ce flux")
+	if len(list) == 0 {
+		return nil, errors.New("aucun épisode audio dans ce flux")
+	}
+	return list, nil
 }
 
 // playURL plays a sound or a radio. It always goes through this server: the
 // rabbit speaks neither HTTPS nor playlists.
-func (s *Server) playURL(mac, u string) error {
+func (s *Server) playURL(mac, u string, limit time.Duration) error {
 	u, err := resolveAudio(u)
 	if err != nil {
 		return err
 	}
-	// the store keeps the address, and whose it is where a sound has its type
-	return s.play(mac, "ST broadcast/stream/"+s.store.add([]byte(u), mac))
+	return s.play(mac, "ST broadcast/stream/"+s.store.put(resource{url: u, mac: mac, limit: limit}))
 }
 
 func resolveAudio(u string) (string, error) {
 	for range 3 {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		res, err := fetch(streaming, ctx, u)
+		res, err := fetch(streaming, ctx, u, 0)
 		if err != nil {
 			cancel()
 			return "", err
@@ -418,23 +497,45 @@ func resolveAudio(u string) (string, error) {
 	return "", errors.New("liste de lecture sans fin")
 }
 
+// open gives a sound's bytes from where it must start.
+func (item resource) open(ctx context.Context) (io.ReadCloser, string, error) {
+	switch {
+	case item.url != "":
+		res, err := fetch(streaming, ctx, item.url, item.at)
+		if err != nil {
+			return nil, "", err
+		}
+		return res.Body, res.Header.Get("Content-Type"), nil
+	case item.file != "":
+		f, err := os.Open(item.file)
+		if err == nil {
+			_, err = f.Seek(int64(item.at), io.SeekStart)
+		}
+		return f, item.ctype, err
+	}
+	return io.NopCloser(bytes.NewReader(item.data)), item.ctype, nil
+}
+
 func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	item, ok := s.store.get(r.PathValue("id"))
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	mac := item.ctype
+	mac := item.mac
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	res, err := fetch(streaming, ctx, string(item.data))
+	if item.limit > 0 {
+		defer time.AfterFunc(item.limit, cancel).Stop()
+	}
+	body, ctype, err := item.open(ctx)
 	if err != nil {
 		slog.Warn("stream", "mac", mac, "err", err)
 		http.Error(w, "stream", http.StatusBadGateway)
 		return
 	}
-	defer res.Body.Close()
-	s.stopStream(mac)
+	defer body.Close()
+	s.cutStream(mac)
 	s.mu.Lock()
 	s.streams[mac] = &cancel
 	s.mu.Unlock()
@@ -445,11 +546,11 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Unlock()
 	}()
-	w.Header().Set("Content-Type", res.Header.Get("Content-Type"))
+	w.Header().Set("Content-Type", ctype)
 	rc := http.NewResponseController(w)
 	buf := make([]byte, 8<<10)
-	for {
-		n, err := res.Body.Read(buf)
+	for ctx.Err() == nil {
+		n, err := body.Read(buf)
 		if n > 0 {
 			rc.SetWriteDeadline(time.Now().Add(time.Minute))
 			if _, werr := w.Write(buf[:n]); werr != nil {

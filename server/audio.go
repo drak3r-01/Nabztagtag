@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"regexp"
@@ -31,13 +32,20 @@ func jingles() []string {
 var reVoice = regexp.MustCompile(`^[a-zA-Z0-9+_-]{1,40}$`)
 
 // speak turns text into a WAV the rabbit plays as is (22 kHz, 16-bit, mono).
-func speak(text string, r Rabbit) ([]byte, error) {
+func (s *Server) speak(text string, r Rabbit) ([]byte, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil, errors.New("rien à dire")
 	}
 	if len(text) > 4000 {
 		return nil, errors.New("texte trop long")
+	}
+	if s.ttsServer != "" {
+		wav, err := wyomingSpeak(s.ttsServer, text)
+		if err == nil {
+			return wav, nil
+		}
+		slog.Warn("natural voice, using espeak-ng", "err", err)
 	}
 	// to a file: on stdout espeak-ng cannot write the length in the header
 	f, err := os.CreateTemp("", "say-*.wav")
@@ -61,15 +69,24 @@ type store struct {
 	items map[string]resource
 }
 
+// resource is held in data, or read from url or file when the rabbit asks.
 type resource struct {
-	data  []byte
-	ctype string
-	until time.Time
+	data      []byte
+	url, file string
+	ctype     string
+	mac       string
+	at        int           // first byte wanted
+	limit     time.Duration // cut after that long
+	until     time.Time
 }
 
 func newStore() *store { return &store{items: map[string]resource{}} }
 
 func (st *store) add(data []byte, ctype string) string {
+	return st.put(resource{data: data, ctype: ctype})
+}
+
+func (st *store) put(r resource) string {
 	id := randomHex(8)
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -79,7 +96,8 @@ func (st *store) add(data []byte, ctype string) string {
 		}
 	}
 	// as long as the rabbit may keep the program that names it in its queue
-	st.items[id] = resource{data, ctype, time.Now().Add(time.Hour + 5*time.Minute)}
+	r.until = time.Now().Add(time.Hour + 5*time.Minute)
+	st.items[id] = r
 	return id
 }
 
@@ -139,16 +157,21 @@ func decodeRecording(wav []byte) ([]byte, error) {
 			}
 		}
 	}
+	return wavFile(pcm, recordRate, 1), nil
+}
+
+// wavFile puts a header on 16-bit samples.
+func wavFile(pcm []byte, rate, channels int) []byte {
 	le := binary.LittleEndian
 	h := append([]byte("RIFF"), le.AppendUint32(nil, uint32(36+len(pcm)))...)
 	h = append(h, "WAVEfmt "...)
 	h = le.AppendUint32(h, 16)
 	h = le.AppendUint16(h, 1)
-	h = le.AppendUint16(h, 1)
-	h = le.AppendUint32(h, recordRate)
-	h = le.AppendUint32(h, recordRate*2)
-	h = le.AppendUint16(h, 2)
+	h = le.AppendUint16(h, uint16(channels))
+	h = le.AppendUint32(h, uint32(rate))
+	h = le.AppendUint32(h, uint32(rate*channels*2))
+	h = le.AppendUint16(h, uint16(channels*2))
 	h = le.AppendUint16(h, 16)
 	h = le.AppendUint32(append(h, "data"...), uint32(len(pcm)))
-	return append(h, pcm...), nil
+	return append(h, pcm...)
 }

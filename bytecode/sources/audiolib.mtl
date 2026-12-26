@@ -230,4 +230,6 @@ fun wavtime =
 		wavstop;
 		if (wav_http_cb != nil) then call wav_http_cb []
 	);
+	// A sound refused because the microphone was on never starts: give up instead of blocking.
+	if wav_state==WAV_EOF && wav_buffering && (time_ms - wav_buffering_since > WAV_NET_TIMEOUT) then wavstop;
 	0;;

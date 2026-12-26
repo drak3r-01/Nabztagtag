@@ -134,10 +134,10 @@ func TestDecodeRecording(t *testing.T) {
 func TestDue(t *testing.T) {
 	monday := time.Date(2026, 12, 21, 7, 30, 0, 0, time.UTC)
 	list := []Schedule{{Time: "07:30", Days: []int{1}, Action: Action{Type: "wake"}}, {Time: "07:30", Action: Action{Type: "time"}}, {Time: "07:31"}}
-	if n := len(due(list, monday)); n != 2 {
+	if n := len(due(list, monday, false)); n != 2 {
 		t.Fatal(n)
 	}
-	if n := len(due(list, monday.AddDate(0, 0, 1))); n != 1 {
+	if n := len(due(list, monday.AddDate(0, 0, 1), false)); n != 1 {
 		t.Fatal(n)
 	}
 }

@@ -1,17 +1,25 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
 	"crypto/subtle"
 	_ "embed"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 //go:embed index.html
@@ -34,6 +42,7 @@ func (s *Server) routes() http.Handler {
 		m.HandleFunc("GET "+vl+"/locate.jsp", s.handleLocate)
 		m.HandleFunc("GET "+vl+"/rfid.jsp", s.handleRFID)
 		m.HandleFunc("POST "+vl+"/record.jsp", s.handleRecord)
+		m.HandleFunc(vl+"/itmode.jsp", s.handleInteractive)
 	}
 	m.HandleFunc("GET /res/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if item, ok := s.store.get(r.PathValue("id")); ok {
@@ -58,7 +67,27 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("POST /api/rabbits/{mac}/ambient", s.owner(s.handleAmbient))
 	m.HandleFunc("POST /api/rabbits/{mac}/audio", s.owner(s.handleAudio))
 	m.HandleFunc("GET /api/rabbits/{mac}/recording", s.owner(s.handleGetRecording))
-	m.HandleFunc("GET /vl/FR/api.jsp", s.owner(s.handleVioletAPI))
+	m.HandleFunc("POST /api/rabbits/{mac}/messages", s.owner(s.handleLeave))
+	m.HandleFunc("GET /api/rabbits/{mac}/messages/{id}", s.owner(s.handleListen))
+	m.HandleFunc("DELETE /api/rabbits/{mac}/messages/{id}", s.owner(func(w http.ResponseWriter, r *http.Request) {
+		reply(w, s.forget(r.PathValue("mac"), r.PathValue("id")))
+	}))
+	m.HandleFunc("GET /api/library/{name}", s.owner(func(w http.ResponseWriter, r *http.Request) {
+		s.serveFile(w, r, r.PathValue("name"))
+	}))
+	m.HandleFunc("PUT /api/library/{name}", s.owner(s.handleKeep))
+	m.HandleFunc("DELETE /api/library/{name}", s.owner(func(w http.ResponseWriter, r *http.Request) {
+		path, err := s.libraryFile(r.PathValue("name"))
+		if err == nil {
+			err = os.Remove(path)
+		}
+		reply(w, err)
+	}))
+	m.HandleFunc("GET /api/backup", s.owner(s.handleBackup))
+	m.HandleFunc("PUT /api/backup", s.owner(s.handleRestore))
+	for _, name := range []string{"api.jsp", "api_stream.jsp"} {
+		m.HandleFunc("/vl/FR/"+name, s.owner(s.handleVioletAPI))
+	}
 	return m
 }
 
@@ -175,6 +204,7 @@ type rabbitStatus struct {
 	Since     string            `json:"since,omitempty"`
 	State     map[string]string `json:"state,omitempty"`
 	Recording bool              `json:"recording"`
+	Playing   bool              `json:"playing"`
 	LastTag   string            `json:"lastTag"`
 	Settings  Rabbit            `json:"settings"`
 }
@@ -190,6 +220,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		st := rabbitStatus{MAC: m, Settings: c, Recording: s.recording(m) != nil}
 		s.mu.Lock()
 		st.LastTag = s.lastTag[m].id
+		st.Playing = s.streams[m] != nil || s.playing[m] != nil
 		s.mu.Unlock()
 		if x := s.session(m); x != nil {
 			x.mu.Lock()
@@ -200,7 +231,12 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	json.NewEncoder(w).Encode(map[string]any{"rabbits": list, "jingles": jingles()})
+	s.mu.Lock()
+	events := slices.Clone(s.events)
+	s.mu.Unlock()
+	slices.Reverse(events)
+	json.NewEncoder(w).Encode(map[string]any{"rabbits": list, "jingles": jingles(), "library": s.library(), "events": events,
+		"bytecode": bytecodeRevision, "natural": s.ttsServer != "", "listens": s.asrServer != ""})
 }
 
 func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
@@ -275,45 +311,229 @@ func (s *Server) handleGetRecording(w http.ResponseWriter, r *http.Request) {
 	serve(w, "audio/wav", pcm)
 }
 
+// handleLeave takes {"from","text"}, or a sound as is with ?from=.
+func (s *Server) handleLeave(w http.ResponseWriter, r *http.Request) {
+	m := r.PathValue("mac")
+	if _, ok := s.rabbit(m); !ok {
+		reply(w, errOffline)
+		return
+	}
+	var msg struct{ From, Text string }
+	var audio []byte
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "audio/") {
+		var err error
+		msg.From = r.URL.Query().Get("from")
+		if audio, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxUpload)); err != nil || len(audio) == 0 {
+			http.Error(w, "fichier vide ou de plus de 20 Mo", http.StatusBadRequest)
+			return
+		}
+	} else if !body(w, r, &msg) {
+		return
+	}
+	msg.From, msg.Text = strings.TrimSpace(msg.From), strings.TrimSpace(msg.Text)
+	if msg.Text == "" && audio == nil || len(msg.Text) > 4000 || len(msg.From) > 100 {
+		http.Error(w, "message vide ou trop long", http.StatusBadRequest)
+		return
+	}
+	reply(w, s.leave(m, cmp.Or(msg.From, "la maison"), msg.Text, audio))
+}
+
+func (s *Server) handleListen(w http.ResponseWriter, r *http.Request) {
+	rabbit, _ := s.rabbit(r.PathValue("mac"))
+	for _, m := range rabbit.Inbox {
+		if m.ID == r.PathValue("id") && m.Audio != "" {
+			raw, err := os.ReadFile(filepath.Join(s.dir(messagesDir), m.Audio))
+			if err != nil {
+				break
+			}
+			if pcm, err := decodeRecording(raw); err == nil && raw[20] == 0x11 { // left by a rabbit
+				raw = pcm
+			}
+			serve(w, soundType(m.Audio), raw)
+			return
+		}
+	}
+	http.NotFound(w, r)
+}
+
+func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, name string) {
+	path, err := s.libraryFile(name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if strings.HasSuffix(name, ".chor") {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeFile(w, r, path)
+}
+
+func (s *Server) handleKeep(w http.ResponseWriter, r *http.Request) {
+	path, err := s.libraryFile(r.PathValue("name"))
+	if err != nil {
+		reply(w, err)
+		return
+	}
+	var in io.Reader = http.MaxBytesReader(w, r.Body, maxSound)
+	if strings.HasSuffix(path, ".chor") {
+		raw, err := io.ReadAll(io.LimitReader(in, 256<<10))
+		if err == nil {
+			_, err = parseChor(string(raw))
+		}
+		if err != nil {
+			reply(w, err)
+			return
+		}
+		in = bytes.NewReader(raw)
+	}
+	reply(w, keep(path, in))
+}
+
+// handleBackup gives every setting, passwords included: the file is as secret
+// as they are.
+func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	raw, err := json.MarshalIndent(s.rabbits, "", "  ")
+	s.mu.Unlock()
+	if err != nil {
+		reply(w, err)
+		return
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="nabaztag-reglages.json"`)
+	serve(w, "application/json", raw)
+}
+
+func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
+	var all map[string]Rabbit
+	if !body(w, r, &all) {
+		return
+	}
+	if len(all) == 0 {
+		http.Error(w, "sauvegarde vide", http.StatusBadRequest)
+		return
+	}
+	for m, n := range all {
+		if !reMAC.MatchString(m) {
+			reply(w, fmt.Errorf("sauvegarde invalide : %q", m))
+			return
+		}
+		if err := n.check(); err != nil {
+			reply(w, fmt.Errorf("%s : %w", m, err))
+			return
+		}
+		all[m] = n
+	}
+	s.mu.Lock()
+	for m, n := range all {
+		for svc, v := range n.Ambient {
+			if limit, ok := ambientMax[svc]; !ok || v > limit {
+				delete(n.Ambient, svc)
+			}
+		}
+		for i := range n.Inbox { // it names files: only ones of ours
+			n.Inbox[i].Audio = filepath.Base(n.Inbox[i].Audio)
+			if n.Inbox[i].Audio == "." {
+				n.Inbox[i].Audio = ""
+			}
+		}
+		s.rabbits[m] = &n
+	}
+	err := s.save()
+	s.mu.Unlock()
+	reply(w, err)
+}
+
 // handleVioletAPI is the public API Violet offered in 2006, for the scripts
 // written for it: api.jsp?sn=...&token=...&tts=...&posleft=...&posright=...
 func (s *Server) handleVioletAPI(w http.ResponseWriter, r *http.Request) {
-	q, m := r.URL.Query(), mac(r.URL.Query().Get("sn"))
-	err := s.violet(m, q)
-	w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+	r.ParseForm()
+	m := mac(r.Form.Get("sn"))
+	answer, err := s.violet(m, r.Form)
 	if err != nil {
 		slog.Warn("violet api", "mac", m, "err", err)
-		io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?><rsp><message>ERROR</message></rsp>`)
-		return
+		var b bytes.Buffer
+		xml.EscapeText(&b, []byte(err.Error()))
+		answer = "<message>ERROR</message><comment>" + b.String() + "</comment>"
 	}
-	io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?><rsp><message>COMMANDSENT</message></rsp>`)
+	w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+	io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?><rsp>`+answer+"</rsp>")
 }
 
-func (s *Server) violet(m string, q url.Values) error {
-	if s.session(m) == nil {
-		return errOffline
+func (s *Server) violet(m string, q url.Values) (string, error) {
+	r, ok := s.rabbit(m)
+	if !ok {
+		return "<message>NOGOODSERIAL</message>", nil
 	}
+	var out strings.Builder
+	message := func(name string) { out.WriteString("<message>" + name + "</message>") }
+	tag := func(name, value string) {
+		out.WriteString("<" + name + ">")
+		xml.EscapeText(&out, []byte(value))
+		out.WriteString("</" + name + ">")
+	}
+	left, right := r.Ambient[svcEarLeft], r.Ambient[svcEarRight]
 	if q.Has("posleft") || q.Has("posright") {
-		left, err1 := strconv.Atoi(q.Get("posleft"))
-		right, err2 := strconv.Atoi(q.Get("posright"))
-		if err1 != nil || err2 != nil {
-			return errors.New("positions d'oreilles invalides")
+		var err1, err2 error
+		if q.Has("posleft") {
+			left, err1 = strconv.Atoi(q.Get("posleft"))
 		}
-		if err := s.moveEars(m, left, right); err != nil {
-			return err
+		if q.Has("posright") {
+			right, err2 = strconv.Atoi(q.Get("posright"))
 		}
+		if err1 != nil || err2 != nil || min(left, right) < 0 || max(left, right) > earMax {
+			message("EARPOSITIONNOTSENT")
+		} else if err := s.moveEars(m, left, right); err != nil {
+			return "", err
+		} else {
+			message("EARPOSITIONSENT")
+		}
+	}
+	if q.Has("ears") {
+		message("POSITIONEAR")
+		tag("leftposition", strconv.Itoa(left))
+		tag("rightposition", strconv.Itoa(right))
 	}
 	switch q.Get("action") {
-	case "13":
-		return s.do(m, Action{Type: "sleep"})
-	case "14":
-		return s.do(m, Action{Type: "wake"})
+	case "3":
+		fmt.Fprintf(&out, `<listreceivedmsg nb="%d"/>`, len(r.Inbox))
+	case "4":
+		tag("timezone", time.Now().Location().String())
+	case "7":
+		tag("rabbitSleep", map[bool]string{true: "YES", false: "NO"}[r.Asleep])
+	case "8":
+		tag("rabbitVersion", "V2")
+	case "9":
+		fmt.Fprintf(&out, `<voiceListTTS nb="1"/><voice lang="fr" command="%s"/>`, r.Voice)
+	case "10":
+		tag("rabbitName", r.Name)
+	case "11":
+		out.WriteString(`<langListUser nb="1"/><myLang lang="fr"/>`)
+	case "13", "14":
+		if err := s.setAsleep(m, q.Get("action") == "13"); err != nil {
+			return "", err
+		}
+		message("COMMANDSENT")
 	}
-	if t := q.Get("tts"); t != "" {
-		return s.say(m, t)
+	if text := q.Get("chor"); text != "" {
+		if err := s.do(m, Action{Type: "chor", Value: text}); err != nil {
+			return "", err
+		}
+		message("CHORSENT")
 	}
-	if u := q.Get("urlList"); u != "" {
-		return s.playURL(m, u)
+	if text := q.Get("tts"); text != "" {
+		if err := s.say(m, text); err != nil {
+			return "", err
+		}
+		message("TTSSENT")
 	}
-	return nil
+	if list := q.Get("urlList"); list != "" {
+		for u := range strings.SplitSeq(list, "|") {
+			if err := s.playURL(m, u, 0); err != nil {
+				return "", err
+			}
+		}
+		message("WEBRADIOSENT")
+	}
+	return out.String(), nil
 }

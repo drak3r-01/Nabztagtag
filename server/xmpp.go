@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"regexp"
 	"strconv"
@@ -59,7 +60,7 @@ type session struct {
 	mu       sync.Mutex // guards what follows, and writes
 	resource string
 	presence time.Time
-	fields   map[string]string // its last getrunningstate answer
+	fields   map[string]string // its last getrunningstate and getconfig answers
 	lastTx   time.Time
 	seq      int
 	since    time.Time
@@ -200,6 +201,7 @@ func (x *session) push(resource string, ttl time.Duration, blocks ...block) erro
 }
 
 func (x *session) keepalive(done <-chan struct{}) {
+	asked := false
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	for {
@@ -209,22 +211,26 @@ func (x *session) keepalive(done <-chan struct{}) {
 		case <-t.C:
 		}
 		x.mu.Lock()
-		due := x.resource != "" && time.Since(x.lastTx) >= keepaliveEvery
+		due := x.resource == "idle" && !asked || x.resource != "" && time.Since(x.lastTx) >= keepaliveEvery
 		x.mu.Unlock()
 		if due {
-			x.askState()
+			x.ask("getrunningstate")
+			if !asked { // once is enough: its Wi-Fi and version last as long as the session
+				asked = true
+				x.ask("getconfig")
+			}
 		}
 	}
 }
 
-// askState is the keepalive too. A whole stanza the rabbit answers, never a
+// ask is the keepalive too. A whole stanza the rabbit answers, never a
 // blank: the original parser loses the stanza that follows a blank.
-func (x *session) askState() {
+func (x *session) ask(node string) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	x.seq++
-	x.write(fmt.Sprintf("<iq type='set' from='%s' to='%s@%s/%s' id='ka-%d'><command xmlns='http://jabber.org/protocol/commands' node='getrunningstate' action='execute'/></iq>",
-		platform, x.mac, x.domain, x.resource, x.seq))
+	x.write(fmt.Sprintf("<iq type='set' from='%s' to='%s@%s/%s' id='ka-%d'><command xmlns='http://jabber.org/protocol/commands' node='%s' action='execute'/></iq>",
+		platform, x.mac, x.domain, x.resource, x.seq, node))
 }
 
 func (x *session) setMAC(mac string) {
@@ -305,12 +311,12 @@ func (x *session) handle(s string) {
 		x.send("<iq from='%s' to='%s' type='result' id='%s'><query xmlns='violet:iq:sources'><packet xmlns='violet:packet' format='1.0' ttl='604800'>%s</packet></query></iq>",
 			to, from, id, base64.StdEncoding.EncodeToString(frame(x.srv.initBlocks(x.mac)...)))
 
-	case strings.HasPrefix(s, "<iq") && strings.Contains(s, "getrunningstate"):
-		fields := map[string]string{}
-		for _, m := range reField.FindAllStringSubmatch(s, -1) {
-			fields[m[1]] = m[2]
-		}
+	case strings.HasPrefix(s, "<iq") && (strings.Contains(s, "getrunningstate") || strings.Contains(s, "getconfig")):
 		x.mu.Lock()
+		fields := maps.Clone(x.fields) // status hands out the old map
+		for _, m := range reField.FindAllStringSubmatch(s, -1) {
+			put(&fields, m[1], m[2])
+		}
 		x.fields = fields
 		x.mu.Unlock()
 

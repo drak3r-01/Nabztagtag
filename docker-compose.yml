@@ -10,7 +10,28 @@ services:
       TZ: Europe/Paris
       PASSWORD: ${PASSWORD:-}               # mot de passe de la page web, vide = aucun
       SERVER_ADDRESS: ${SERVER_ADDRESS:-}   # utile seulement si le lapin ne trouve pas le serveur
+      TTS_SERVER: ${TTS_SERVER:-}           # voix naturelle (voir README), vide = voix simple
+      ASR_SERVER: ${ASR_SERVER:-}           # commandes vocales (voir README)
+      DEBUG: ${DEBUG:-}                     # journal détaillé
     volumes:
       - data:/data
+
+  # Facultatifs, lancés seulement avec COMPOSE_PROFILES=voix
+  piper:
+    image: rhasspy/wyoming-piper
+    profiles: [voix]
+    restart: unless-stopped
+    command: --voice fr_FR-siwis-medium
+    volumes:
+      - piper:/data
+  whisper:
+    image: rhasspy/wyoming-whisper
+    profiles: [voix]
+    restart: unless-stopped
+    command: --model base-int8 --language fr
+    volumes:
+      - whisper:/data
 volumes:
   data:
+  piper:
+  whisper:

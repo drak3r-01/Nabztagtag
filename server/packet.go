@@ -34,7 +34,7 @@ const (
 
 var ambientMax = map[int]int{
 	svcWeather: 5, svcStock: 6, svcTraffic: 6, svcMail: 3, svcAir: 10,
-	svcMessages: 2, svcBase: 7, svcTaichi: 255,
+	svcMessages: 2, svcBase: 7, svcTaichi: 255, svcEarLeft: earMax, svcEarRight: earMax,
 }
 
 const earMax = 16
