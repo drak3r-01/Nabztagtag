@@ -13,6 +13,8 @@ gcc -std=c11 -O2 -fPIC -c tweetnacl/tweetnacl.c -o "$out/tweetnacl.o"
 gcc $W -O1 -fPIC -shared net.c update.c ../boot/slots.c test/harness.c "$out/tweetnacl.o" -o "$out/librescue.so"
 SUDO=; [ "$(id -u)" = 0 ] || SUDO=sudo
 $SUDO "$(command -v python3)" test/test_rescue.py "$out/librescue.so"
+gcc $W -O1 -fPIC -shared keywrap.c -o "$out/libkeywrap.so"
+python3 test/test_keywrap.py "$out/libkeywrap.so"
 # how much of the rescue's 52 KB this takes on the real chip
 for f in net.c update.c ../boot/slots.c tweetnacl/tweetnacl.c; do
 	arm-none-eabi-gcc -mcpu=arm7tdmi -mthumb -mthumb-interwork -Os -ffunction-sections \
