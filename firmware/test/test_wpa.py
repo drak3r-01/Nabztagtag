@@ -304,8 +304,12 @@ def traffic(d, ap):
         frame = bytes.fromhex(out[0][2])
         assert int(out[0][1]) == CHIP[ap.pairwise] and frame[1] & 0x40, out
     # what the AP sends reaches the application
-    out = d("rx", header(0x08, 0x02, ALL, AP, AP) + b"broadcast")
+    out = d("rx", header(0x08, 0x42, ALL, AP, AP) + b"broadcast")
     assert [f for f in out if f[0] == "data" and f[1] == b"broadcast".hex()], out
+    # anyone can send in the clear: that must not
+    for to in (ALL, STA):
+        out = d("rx", header(0x08, 0x02, to, AP, AP) + b"\xaa\xaa\x03\0\0\0\x08\0forged")
+        assert not [f for f in out if f[0] == "data"], out
 
 
 def test_modes():

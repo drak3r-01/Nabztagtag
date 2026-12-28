@@ -814,7 +814,13 @@ static void rt2501_rx_callback(PURB urb)
         rxd->Eiv);
       DBG_WIFI(dbg_buffer);
 #endif
-    if(!rxd->Crc && ((rxd->CipherAlg == RT2501_CIPHER_NONE) || (rxd->CipherErr == 0))) {
+    /* A data frame marked protected that no key opened still carries whatever
+       its sender put there: it must not pass for a decrypted one. */
+    uint8_t *fc = rt2501_frame+sizeof(RXD_STRUC);
+    if(!rxd->Crc && ((rxd->CipherAlg == RT2501_CIPHER_NONE)
+         ? !((fc[0] & IEEE80211_FC0_TYPE_MASK) == IEEE80211_FC0_TYPE_DATA
+             && (fc[1] & IEEE80211_FC1_PROTECTED))
+         : rxd->CipherErr == 0)) {
       ieee80211_input(rt2501_frame+sizeof(RXD_STRUC),
           rxd->DataByteCnt,
           rxd->PlcpRssi-rt2501_BbpRssiToDbmDelta);

@@ -1607,6 +1607,13 @@ static void ieee80211_input_data(uint8_t *frame, uint32_t length, int16_t rssi)
 
 	switch(fr->header.i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK) {
 	case IEEE80211_FC0_SUBTYPE_DATA:
+		/* On a protected network, only what came encrypted is data. The key
+		   handshake starts in the clear and checks its own MIC. */
+		if(ieee80211_encryption != IEEE80211_CRYPT_NONE
+		   && !(fr->header.i_fc[1] & IEEE80211_FC1_PROTECTED)
+		   && (length-sizeof(struct ieee80211_frame) < LLC_LENGTH
+		       || memcmp(fr->data, eapol_llc, LLC_LENGTH) != 0))
+			break;
 		if(!rt2501buffer_new(fr->data,
 			length-sizeof(struct ieee80211_frame),
 			source_mac, dest_mac))
