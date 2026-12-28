@@ -37,7 +37,8 @@ services:
     image: rhasspy/wyoming-whisper
     profiles: [voix]
     restart: unless-stopped
-    command: --model base-int8 --language fr
+    # les mots attendus : sans eux, ce petit modèle entend parfois « métier » pour « météo »
+    command: [--model, base-int8, --language, fr, --initial-prompt, "Quelle est la météo ? Quelle heure est-il ? Dors, danse, stop, lis mes messages, mes courriers, la bourse, la qualité de l'air."]
     volumes:
       - whisper:/data
 volumes:
