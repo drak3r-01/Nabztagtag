@@ -1160,7 +1160,13 @@ void interpGo()
             sprintf(dbg_buffer, "Flash firmware ! Keys: 0x%04lX 0x%04lX"EOL,v,w);
             DBG_VM(dbg_buffer);
           #endif
+#ifdef NAB_APP
+          /* Not Violet's keys: a stock rabbit ignores this order, where Violet's
+             would make it flash whatever came with it. */
+          if ((firmware!=NIL)&&(v==0x0E414231)&&(w==0x05504454))
+#else
           if ((firmware!=NIL)&&(v==0x13fb6754)&&(w==0x0407FE58))
+#endif
           {
             DBG_VM("************FLASH AND REBOOT NOW");
             sysFlash(VSTARTBIN(firmware),VSIZEBIN(firmware));
