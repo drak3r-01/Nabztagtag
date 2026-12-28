@@ -166,7 +166,7 @@ func (s *Server) leave(mac, from, text string, audio []byte) error {
 		s.dropAudio(m)
 		return err
 	}
-	s.note(mac, "Message reçu de %s", from)
+	s.note(mac, "message", "Message reçu de %s", from)
 	s.showNose(mac)
 	if r, _ := s.rabbit(mac); !r.Asleep && s.session(mac) != nil {
 		return s.play(mac, "MU broadcast/sounds/"+pick(jingles())+".mid", "MW")

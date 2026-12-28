@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"cmp"
-	"crypto/subtle"
-	_ "embed"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -21,9 +19,6 @@ import (
 	"strings"
 	"time"
 )
-
-//go:embed index.html
-var page []byte
 
 const (
 	maxRecording = 4 << 20
@@ -58,14 +53,24 @@ func (s *Server) routes() http.Handler {
 	m.Handle("GET /sounds/", http.FileServerFS(sounds))
 
 	// people and home automation
-	m.HandleFunc("GET /{$}", s.owner(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'")
-		serve(w, "text/html; charset=utf-8", page)
-	}))
+	m.HandleFunc("GET /{$}", s.handlePage)
+	m.HandleFunc("GET /assets/{path...}", func(w http.ResponseWriter, r *http.Request) {
+		serveSite(w, r, "assets/"+r.PathValue("path"), http.StatusOK)
+	})
+	m.HandleFunc("POST /login", func(w http.ResponseWriter, r *http.Request) {
+		if err := ownSite(r); err != nil {
+			http.Error(w, "cross-site request", http.StatusForbidden)
+			return
+		}
+		s.handleLogin(w, r)
+	})
+	m.HandleFunc("POST /logout", s.owner(func(w http.ResponseWriter, r *http.Request) { s.setCookie(w, r, "", -1) }))
+	m.HandleFunc("GET /api/events", s.owner(s.handleEvents))
 	m.HandleFunc("GET /api/status", s.owner(s.handleStatus))
 	m.HandleFunc("PUT /api/rabbits/{mac}", s.owner(s.handleUpdate))
 	m.HandleFunc("DELETE /api/rabbits/{mac}", s.owner(s.handleForget))
 	m.HandleFunc("POST /api/rabbits/{mac}/action", s.owner(s.handleAction))
+	m.HandleFunc("POST /api/rabbits/{mac}/preview", s.owner(s.handlePreview))
 	m.HandleFunc("POST /api/rabbits/{mac}/ears", s.owner(s.handleEars))
 	m.HandleFunc("POST /api/rabbits/{mac}/ambient", s.owner(s.handleAmbient))
 	m.HandleFunc("POST /api/rabbits/{mac}/audio", s.owner(s.handleAudio))
@@ -83,6 +88,7 @@ func (s *Server) routes() http.Handler {
 		path, err := s.libraryFile(r.PathValue("name"))
 		if err == nil {
 			err = os.Remove(path)
+			s.changed()
 		}
 		reply(w, err)
 	}))
@@ -105,31 +111,6 @@ func serve(w http.ResponseWriter, ctype string, data []byte) {
 	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.Write(data)
-}
-
-// owner guards everything but the rabbit's own requests, which carry no
-// credential. No password set means whoever is on the home network.
-func (s *Server) owner(h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" || site == "same-site" {
-			if r.Method != "GET" || r.URL.Path != "/" { // a link to the page is fine
-				http.Error(w, "cross-site request", http.StatusForbidden)
-				return
-			}
-		}
-		if s.password != "" {
-			_, given, _ := r.BasicAuth()
-			if t := r.URL.Query().Get("token"); t != "" {
-				given = t
-			}
-			if subtle.ConstantTimeCompare([]byte(given), []byte(s.password)) != 1 {
-				w.Header().Set("WWW-Authenticate", `Basic realm="Nabaztag"`)
-				http.Error(w, "mot de passe", http.StatusUnauthorized)
-				return
-			}
-		}
-		h(w, r)
-	}
 }
 
 func mac(sn string) string {
@@ -216,6 +197,9 @@ type rabbitStatus struct {
 	Recording bool              `json:"recording"`
 	Playing   bool              `json:"playing"`
 	LastTag   string            `json:"lastTag"`
+	LastTagAt time.Time         `json:"lastTagAt,omitzero"`
+	Last      *Done             `json:"last,omitempty"`
+	Sky       *Sky              `json:"sky,omitempty"`
 	Settings  Rabbit            `json:"settings"`
 }
 
@@ -229,7 +213,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		c.Mail.Password = ""
 		st := rabbitStatus{MAC: m, Settings: c, Recording: s.recording(m) != nil}
 		s.mu.Lock()
-		st.LastTag = s.lastTag[m].id
+		st.LastTag, st.LastTagAt = s.lastTag[m].id, s.lastTag[m].at
+		st.Last, st.Sky = s.done[m], s.skies[m]
 		st.Playing = s.streams[m] != nil || s.playing[m] != nil
 		s.mu.Unlock()
 		if x := s.session(m); x != nil {
@@ -246,7 +231,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	slices.Reverse(events)
 	_, firmware, _ := s.firmware() // none is the usual case
-	json.NewEncoder(w).Encode(map[string]any{"firmware": firmware, "rabbits": list, "jingles": jingles(), "library": s.library(), "events": events,
+	json.NewEncoder(w).Encode(map[string]any{"firmware": firmware, "rabbits": list, "jingles": jingles(), "library": s.library(), "sizes": s.sizes(), "events": events, "site": siteID, "locked": s.password != "",
 		"bytecode": bytecodeRevision, "natural": s.ttsServer != "", "listens": s.asrServer != ""})
 }
 
@@ -275,6 +260,35 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 	if body(w, r, &a) {
 		reply(w, s.do(r.PathValue("mac"), a))
 	}
+}
+
+// handlePreview gives a sentence as the rabbit would say it, to hear it here.
+func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Text, Voice  string
+		Speed, Pitch int
+	}
+	if !body(w, r, &in) {
+		return
+	}
+	c, ok := s.rabbit(r.PathValue("mac"))
+	if !ok {
+		reply(w, errOffline)
+		return
+	}
+	if in.Voice != "" {
+		c.Voice, c.Speed, c.Pitch = in.Voice, in.Speed, in.Pitch
+		if err := c.check(); err != nil {
+			reply(w, err)
+			return
+		}
+	}
+	wav, err := s.speak(in.Text, c)
+	if err != nil {
+		reply(w, err)
+		return
+	}
+	serve(w, "audio/wav", wav)
 }
 
 func (s *Server) handleEars(w http.ResponseWriter, r *http.Request) {
@@ -398,7 +412,9 @@ func (s *Server) handleKeep(w http.ResponseWriter, r *http.Request) {
 		}
 		in = bytes.NewReader(raw)
 	}
-	reply(w, keep(path, in))
+	err = keep(path, in)
+	s.changed()
+	reply(w, err)
 }
 
 // handleBackup gives every setting, passwords included: the file is as secret

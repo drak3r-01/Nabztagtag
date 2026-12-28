@@ -70,6 +70,11 @@ func fetchAll(u string) ([]byte, error) {
 
 // runServices is the clock behind everything the rabbit does by itself.
 func (s *Server) runServices() {
+	for _, mac := range s.macs() {
+		if r, ok := s.rabbit(mac); ok {
+			go s.checkSky(mac, r)
+		}
+	}
 	for {
 		now := time.Now()
 		time.Sleep(now.Truncate(time.Minute).Add(time.Minute).Sub(now))
@@ -184,21 +189,52 @@ func (s *Server) checkMail(mac string, r Rabbit) {
 
 func (s *Server) checkSky(mac string, r Rabbit) {
 	if r.City == "" {
+		s.mu.Lock()
+		delete(s.skies, mac)
+		s.mu.Unlock()
 		return
 	}
+	sky := &Sky{City: r.City, At: time.Now()}
+	w, err := weather(r.City)
+	if err == nil {
+		sky.City = w.place.Name
+		sky.Now, sky.Temp = skyOf(w.Current.Code), w.Current.Temp
+		for i := range 2 {
+			sky.Days = append(sky.Days, Day{skyOf(w.Daily.Code[i]), w.Daily.Min[i], w.Daily.Max[i]})
+		}
+	}
 	if r.ShowWeather {
-		w, err := weather(r.City)
-		if err == nil {
-			err = s.setAmbient(mac, svcWeather, skyOf(w.Current.Code))
-		}
-		if err != nil {
-			slog.Warn("weather", "mac", mac, "err", err)
-		}
+		s.show(mac, svcWeather, sky.Now, err)
+	}
+	aqi, airErr := airQuality(r.City)
+	if airErr == nil {
+		sky.Air = &aqi
 	}
 	if r.ShowAir {
-		aqi, err := airQuality(r.City)
-		s.show(mac, svcAir, min(int(aqi/10), 10), err)
+		s.show(mac, svcAir, min(int(aqi/10), 10), airErr)
 	}
+	if err == nil {
+		s.mu.Lock()
+		s.skies[mac] = sky
+		s.mu.Unlock()
+		s.changed()
+	}
+}
+
+// Sky is the weather as the page shows it, in Violet's six skies.
+type Sky struct {
+	City string    `json:"city"`
+	At   time.Time `json:"at"`
+	Now  int       `json:"now"`
+	Temp float64   `json:"temp"`
+	Days []Day     `json:"days"`          // today and tomorrow
+	Air  *float64  `json:"air,omitempty"` // European index, 0 is best
+}
+
+type Day struct {
+	Sky int     `json:"sky"`
+	Min float64 `json:"min"`
+	Max float64 `json:"max"`
 }
 
 func timeSentence(t time.Time) string {
@@ -539,12 +575,14 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.streams[mac] = &cancel
 	s.mu.Unlock()
+	s.changed()
 	defer func() {
 		s.mu.Lock()
 		if s.streams[mac] == &cancel { // not the one that replaced it
 			delete(s.streams, mac)
 		}
 		s.mu.Unlock()
+		s.changed()
 	}()
 	w.Header().Set("Content-Type", ctype)
 	rc := http.NewResponseController(w)

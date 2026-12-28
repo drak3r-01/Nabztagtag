@@ -63,6 +63,18 @@ func (s *Server) speak(text string, r Rabbit) ([]byte, error) {
 	return os.ReadFile(f.Name())
 }
 
+// wavLength is how long a WAV plays, in milliseconds; 0 if it cannot tell.
+func wavLength(wav []byte) int {
+	if len(wav) < 44 || string(wav[:4]) != "RIFF" {
+		return 0
+	}
+	rate := int(binary.LittleEndian.Uint32(wav[28:])) // bytes a second
+	if rate == 0 {
+		return 0
+	}
+	return (len(wav) - 44) * 1000 / rate
+}
+
 // store keeps the sounds and dances a rabbit is about to fetch.
 type store struct {
 	mu    sync.Mutex

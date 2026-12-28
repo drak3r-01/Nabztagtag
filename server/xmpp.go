@@ -319,6 +319,7 @@ func (x *session) handle(s string) {
 		}
 		x.fields = fields
 		x.mu.Unlock()
+		x.srv.changed()
 
 	case strings.HasPrefix(s, "<iq"):
 		if strings.Contains(s, "xmpp-session") || strings.Contains(s, "ping") {

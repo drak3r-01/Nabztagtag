@@ -318,7 +318,7 @@ func (s *Server) obey(mac string, r Rabbit) error {
 	if err != nil {
 		return err
 	}
-	s.note(mac, "Compris : « %s »", strings.TrimSpace(text))
+	s.note(mac, "voice", "Compris : « %s »", strings.TrimSpace(text))
 	a, ok := understand(text, r.Tags)
 	if !ok || a.Type == "voice" { // which would listen to the same words again
 		return s.say(mac, "Je n'ai pas compris.")
