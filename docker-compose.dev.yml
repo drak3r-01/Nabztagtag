@@ -1,0 +1,34 @@
+# Développement :  docker compose -f docker-compose.dev.yml up --build --watch
+#   http://localhost:8080   le site ; un changement dans server/web recharge la page
+#   http://localhost:8099   le faux lapin : /clic /double /oreilles?g=3&d=12 /puce?id=d0021a0353184691
+# Un changement dans un fichier Go redémarre le serveur.
+name: nabaztag-dev
+services:
+  serveur:
+    build: { context: ., target: dev }
+    init: true
+    ports:
+      - "127.0.0.1:${DEV_PORT:-8080}:80"
+      - "127.0.0.1:5222:5222"
+    environment:
+      TZ: Europe/Paris
+      PASSWORD: ${DEV_PASSWORD:-}   # vide : pas de page de mot de passe
+      DEBUG: ${DEBUG:-}
+    volumes:
+      - ./server/web:/src/server/web:ro
+      - data:/data
+    develop:
+      watch:
+        - { action: sync+restart, path: ./server, target: /src/server, ignore: [web/, fauxlapin/, data/, "*_test.go"] }
+  faux-lapin:
+    build: { context: ., target: dev }
+    init: true
+    command: go run ./fauxlapin -server serveur:80 -fw=${FAUX_FW:-}
+    depends_on: [serveur]
+    ports:
+      - "127.0.0.1:8099:8099"
+    develop:
+      watch:
+        - { action: sync+restart, path: ./server/fauxlapin, target: /src/server/fauxlapin }
+volumes:
+  data:

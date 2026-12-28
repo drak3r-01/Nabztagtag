@@ -1,1 +1,23 @@
-x
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Terrier</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/theme.js"></script>
+<script type="module" src="assets/login.js"></script>
+</head>
+<body class="login">
+<div class="stage" id="stage"><canvas id="rabbit" role="img" aria-label="Un lapin endormi"></canvas></div>
+<form id="login">
+  <h1>Terrier</h1>
+  <p>Le lapin dort. Donnez le mot de passe pour le réveiller.</p>
+  <label class="field"><span>Mot de passe</span><input id="password" name="password" type="password" autocomplete="current-password" required autofocus></label>
+  <button class="btn main">Entrer</button>
+  <p id="error" role="alert"></p>
+</form>
+</body>
+</html>

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"os/exec"
@@ -40,6 +42,24 @@ func TestLive(t *testing.T) {
 		defer body.Close()
 		return http.StatusText(http.StatusOK) + " " + ctype, nil
 	})
+	var radios []struct{ Name, URL string }
+	list, _ := os.ReadFile("web/assets/radios.json")
+	if err := json.Unmarshal(list, &radios); err != nil {
+		t.Fatal(err)
+	}
+	for _, radio := range radios {
+		say(radio.Name, func() (string, error) {
+			body, ctype, err := resource{url: radio.URL}.open(context.Background())
+			if err != nil {
+				return "", err
+			}
+			defer body.Close()
+			if !strings.HasPrefix(ctype, "audio/mpeg") {
+				return "", errors.New(ctype)
+			}
+			return ctype, nil
+		})
+	}
 	if tts, asr := os.Getenv("TTS_SERVER"), os.Getenv("ASR_SERVER"); tts != "" && asr != "" {
 		// What one says, the other must understand.
 		say("voice", func() (string, error) {

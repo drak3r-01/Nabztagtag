@@ -29,3 +29,15 @@ the Apache License 2.0 (bytecode/compiler/LICENSE). Several changes made to
 bytecode/sources (reconnection, DHCP and DNS checks, TCP retries, Wi-Fi
 recovery, ears) are adapted from the patches of that same project, under the
 same license.
+
+----------------------------------------------------------------------
+
+server/web/assets holds work by others:
+- icons.svg: icons from Lucide (https://lucide.dev), ISC License,
+  Copyright (c) Lucide Contributors; part of them come from Feather, MIT
+  License, Copyright (c) 2013-2023 Cole Bemis.
+- figtree.woff2: Figtree, Copyright 2022 The Figtree Project Authors
+  (https://github.com/erikdkennedy/figtree), SIL Open Font License 1.1
+  (https://openfontlicense.org).
+- gabarito.woff2: Gabarito, Copyright 2023 The Gabarito Project Authors
+  (https://github.com/naipefoundry/gabarito), SIL Open Font License 1.1.

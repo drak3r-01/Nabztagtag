@@ -124,7 +124,7 @@ func minutes(hhmm string) int {
 func due(list []Schedule, now time.Time, asleep bool) []Action {
 	var out []Action
 	for _, e := range list {
-		if len(e.Days) > 0 && !slices.Contains(e.Days, int(now.Weekday())) {
+		if e.Off || len(e.Days) > 0 && !slices.Contains(e.Days, int(now.Weekday())) {
 			continue
 		}
 		at, from := now.Hour()*60+now.Minute(), minutes(e.Time)

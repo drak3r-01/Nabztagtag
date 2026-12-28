@@ -32,6 +32,7 @@ type Schedule struct {
 	Every  int    `json:"every,omitempty"`  // minutes
 	Random bool   `json:"random,omitempty"` // at chance, about that often
 	Days   []int  `json:"days"`             // 0 is Sunday; empty is every day
+	Off    bool   `json:"off,omitempty"`    // kept, but not run
 	Action Action `json:"action"`
 }
 

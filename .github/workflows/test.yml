@@ -3,33 +3,101 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  test:
+  server:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: server/go.mod
           cache: false
       - run: bytecode/build.sh --check
-      - run: go vet ./... && go test -race ./...
+      - run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./...
         working-directory: server
-      - name: Docker image
+
+  prod:
+    runs-on: ubuntu-latest
+    env:
+      HTTP_PORT: 8080
+      PASSWORD: carotte
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - run: docker compose up -d --build --wait
+      - name: The server answers, speaks, and remembers
         run: |
-          docker build -t nabaztag .
-          docker run -d --name nabaztag -p 8080:80 nabaztag
-          sleep 2
           curl -fsS -o /tmp/bootcode "http://127.0.0.1:8080/vl/bc.jsp?v=0.0.0.12"
           cmp -n "$(stat -c %s server/bootcode.bin)" /tmp/bootcode server/bootcode.bin
-          docker exec nabaztag espeak-ng -v fr -w /dev/null "Bonjour"
-  # The real weather, news, podcast and voice services: they can be down, so a
-  # failure here does not fail the run.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/status)" = 401
+          (cd server && go build -o /tmp/fauxlapin ./fauxlapin)
+          /tmp/fauxlapin -server 127.0.0.1:8080 &
+          status() { curl -fsS -u x:carotte http://127.0.0.1:8080/api/status; }
+          for _ in $(seq 20); do status | jq -e '.rabbits[0].online' && break; sleep 1; done
+          rabbit=http://127.0.0.1:8080/api/rabbits/0019db00beef
+          curl -fsS -u x:carotte -d '{"text":"Bonjour"}' -o /tmp/voice.wav $rabbit/preview
+          file /tmp/voice.wav | grep WAVE
+          curl -fsS -u x:carotte -X PUT -d '{"name":"Lapinou"}' $rabbit
+          docker compose restart
+          for _ in $(seq 20); do status | jq -e '.rabbits[0].settings.name == "Lapinou"' && break; sleep 1; done
+          status | jq -e '.rabbits[0].settings.name == "Lapinou"'
+      - name: Image size
+        run: |
+          size=$(docker image inspect nabaztag -f '{{.Size}}')
+          echo "Image de production : $((size / 1000000)) Mo" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$size" -lt 60000000
+      - if: failure()
+        run: docker compose logs --tail 40
+
+  # The other processors a NAS or a Raspberry Pi can have.
+  arm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - run: docker buildx build --platform linux/arm64,linux/arm/v7 .
+
+  dev:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose -f docker-compose.dev.yml up -d --build
+      - name: The stand-in rabbit connects, and a change in the site shows
+        run: |
+          online() { curl -fsS http://127.0.0.1:8080/api/status | jq -e '.rabbits[0].online'; }
+          for _ in $(seq 60); do online && break; sleep 1; done
+          online
+          echo '/* essai */' >> server/web/assets/style.css
+          curl -fsS http://127.0.0.1:8080/assets/style.css | grep -q '/\* essai \*/'
+      - if: failure()
+        run: docker compose -f docker-compose.dev.yml logs --tail 40
+
+  # What docker/lapin gives is what the repository holds; the firmware only has to build.
+  lapin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f docker/lapin/Dockerfile --output sortie . && cmp sortie/bootcode.bin server/bootcode.bin
+      - name: Firmware
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-cryptography
+          mkdir /tmp/secret /tmp/cles && /usr/bin/python3 firmware/sign.py keygen /tmp/secret
+          cp /tmp/secret/update.pub /tmp/cles/update.pub && cp /tmp/secret/update.pub /tmp/cles/program.pub
+          docker build -f docker/lapin/Dockerfile --target firmware --output sortie --build-context cles=/tmp/cles .
+          ls -l sortie sortie/*
+          ! docker build -f docker/lapin/Dockerfile --target firmware --output refus --build-context cles=/tmp/secret .
+
+  # The real weather, news, podcast, radio and voice services: they can be down,
+  # so a failure here does not fail the run.
   live:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: server/go.mod
           cache: false
