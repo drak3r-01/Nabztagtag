@@ -83,6 +83,12 @@ git pull && docker compose up -d --build
 
 Puis débranchez et rebranchez le lapin : il télécharge le nouveau programme à chaque démarrage. La page « Système » signale quand c'est nécessaire. Le serveur ne redémarre pas le lapin à distance, car le Wi-Fi d'un vrai lapin peut rester éteint après un tel redémarrage.
 
+### Le nouveau firmware (en cours)
+
+Le panneau sait déjà mettre à jour à distance un lapin qui a notre futur firmware : dans « Système », on dépose le fichier signé, puis « Mettre à jour le lapin ». Le lapin télécharge le fichier, vérifie sa signature et l'installe.
+
+Ce bouton est bloqué pour un lapin d'origine, et l'ordre envoyé n'a aucun effet sur lui. Rien n'a encore été essayé sur un vrai lapin : il n'y a pour l'instant aucun firmware à installer.
+
 ## Voix naturelle et commandes vocales (facultatif)
 
 Deux programmes libres tournent à côté du serveur, chez vous : [Piper](https://hub.docker.com/r/rhasspy/wyoming-piper) pour parler et [Whisper](https://hub.docker.com/r/rhasspy/wyoming-whisper) pour comprendre. Ils demandent nettement plus de mémoire que le serveur et téléchargent leurs modèles au premier lancement. Ajoutez à `.env` :

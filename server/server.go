@@ -81,6 +81,7 @@ type State struct {
 	Counters  map[string]count  `json:"counters"`  // chrono, counter, remember
 	Seen      map[string]string `json:"seen"`      // last title read, per feed
 	Stats     map[string]int    `json:"stats"`     // since the last summary
+	Firmware  string            `json:"firmware"`  // version of our own firmware, empty for a stock rabbit
 }
 
 type Message struct {
@@ -138,6 +139,7 @@ type Server struct {
 	lastTag  map[string]seenTag
 	playing  map[string]*playlist // what a rabbit in interactive mode plays
 	mails    map[string]int       // unread mails at the last look
+	booted   map[string]string    // firmware each rabbit gave when it started, until it connects
 	events   []Event
 }
 
@@ -160,7 +162,7 @@ func (s *Server) note(mac, format string, args ...any) {
 
 func newServer(file string) (*Server, error) {
 	s := &Server{file: file, store: newStore(), rabbits: map[string]*Rabbit{}, sessions: map[string]*session{},
-		streams: map[string]*context.CancelFunc{}, records: map[string][]byte{}, lastTag: map[string]seenTag{}, playing: map[string]*playlist{}, mails: map[string]int{}}
+		streams: map[string]*context.CancelFunc{}, records: map[string][]byte{}, lastTag: map[string]seenTag{}, playing: map[string]*playlist{}, mails: map[string]int{}, booted: map[string]string{}}
 	for _, dir := range []string{s.dir(libraryDir), s.dir(messagesDir)} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, err
@@ -246,7 +248,19 @@ func (s *Server) register(x *session) {
 		s.rabbits[x.mac] = defaultRabbit(x.mac)
 		s.save()
 	}
+	updated := false
+	if v, started := s.booted[x.mac]; started {
+		delete(s.booted, x.mac)
+		if r := s.rabbits[x.mac]; r.Firmware != v {
+			r.Firmware, updated = v, v != ""
+			s.save()
+		}
+	}
+	firmware := s.rabbits[x.mac].Firmware
 	s.mu.Unlock()
+	if updated {
+		s.note(x.mac, "Démarré avec le firmware %s", firmware)
+	}
 	if old != x {
 		s.note(x.mac, "Connecté")
 		if old != nil {

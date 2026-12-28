@@ -14,6 +14,7 @@ const (
 	blockAmbient = 0x04
 	blockProgram = 0x0A
 	blockSleep   = 0x0B
+	blockUpdate  = 0x0E // ours: fetch the new firmware, ignored by a stock one
 )
 
 // Services of the ambient block. The value picks an animation, so it must stay
