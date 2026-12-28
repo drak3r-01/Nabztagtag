@@ -60,7 +60,7 @@ proto dumpStatus 0;;
 #include net_vars.mtl
 
 var bottomColor = 0x010001;;
-const BYTECODE_REVISION_STR = "$Rev: 30002 $";;
+const BYTECODE_REVISION_STR = "$Rev: 30003 $";;
 fun getBytecodeRevision =
 	strsub BYTECODE_REVISION_STR 6 ((strlen BYTECODE_REVISION_STR) - 8);;
 
@@ -3264,7 +3264,7 @@ fun pingextract_ s i res=
 	if i<strlen s then
 	let (strget s i)-> code in
 	if code==255 then res
-	else if code>=0 && code<=11 then
+	else if code>=0 && code<=14 then
 		let bintoi3 s i+1 -> len in
 		if len>=0 then pingextract_ s i+4+len [code strsub s i+4 len]::res;;
 
@@ -4573,6 +4573,12 @@ fun evalTrame ping_trame=
 						else if (mode == 1) then startSleep
 						else nil
 					)
+				) else if code == 14 then (
+					// Our own firmware restarts into its rescue, which fetches the signed
+					// update. Never Violet's keys here: they make a stock rabbit write
+					// this text over its flash. It ignores these ones.
+					flashFirmware "update" 0x0E414231 0x05504454;
+					nil
 				) else (Secho "Unknown code "; Iecho code; Secholn ""; nil)) -> xmpp_packet_list in
 				if (xmpp_packet_list != nil) then
 					set xmpp_packets = xmpp_packet_list::xmpp_packets

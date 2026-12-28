@@ -36,13 +36,16 @@ func (s *Server) routes() http.Handler {
 	// what the rabbit asks for; with or without the /vl it was set up with
 	for _, vl := range []string{"", "/vl"} {
 		m.HandleFunc("GET "+vl+"/bc.jsp", func(w http.ResponseWriter, r *http.Request) {
-			slog.Info("a rabbit starts", "from", r.RemoteAddr, "mac", mac(r.URL.Query().Get("m")))
-			serve(w, "application/octet-stream", bootcode)
+			q := r.URL.Query()
+			slog.Info("a rabbit starts", "from", r.RemoteAddr, "mac", mac(q.Get("m")), "firmware", q.Get("fw"))
+			s.started(mac(q.Get("m")), q.Get("fw"))
+			serve(w, "application/octet-stream", s.program)
 		})
 		m.HandleFunc("GET "+vl+"/locate.jsp", s.handleLocate)
 		m.HandleFunc("GET "+vl+"/rfid.jsp", s.handleRFID)
 		m.HandleFunc("POST "+vl+"/record.jsp", s.handleRecord)
 		m.HandleFunc(vl+"/itmode.jsp", s.handleInteractive)
+		m.HandleFunc("GET "+vl+"/fw/app.bin", s.handleFirmware)
 	}
 	m.HandleFunc("GET /res/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if item, ok := s.store.get(r.PathValue("id")); ok {
@@ -82,6 +85,13 @@ func (s *Server) routes() http.Handler {
 			err = os.Remove(path)
 		}
 		reply(w, err)
+	}))
+	m.HandleFunc("GET /api/program.pub", s.owner(func(w http.ResponseWriter, r *http.Request) {
+		serve(w, "application/octet-stream", s.programKey)
+	}))
+	m.HandleFunc("PUT /api/firmware", s.owner(s.handleKeepFirmware))
+	m.HandleFunc("POST /api/rabbits/{mac}/firmware", s.owner(func(w http.ResponseWriter, r *http.Request) {
+		reply(w, s.updateFirmware(r.PathValue("mac")))
 	}))
 	m.HandleFunc("GET /api/backup", s.owner(s.handleBackup))
 	m.HandleFunc("PUT /api/backup", s.owner(s.handleRestore))
@@ -235,7 +245,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	events := slices.Clone(s.events)
 	s.mu.Unlock()
 	slices.Reverse(events)
-	json.NewEncoder(w).Encode(map[string]any{"rabbits": list, "jingles": jingles(), "library": s.library(), "events": events,
+	_, firmware, _ := s.firmware() // none is the usual case
+	json.NewEncoder(w).Encode(map[string]any{"firmware": firmware, "rabbits": list, "jingles": jingles(), "library": s.library(), "events": events,
 		"bytecode": bytecodeRevision, "natural": s.ttsServer != "", "listens": s.asrServer != ""})
 }
 

@@ -22,7 +22,7 @@ input:not([type=checkbox]):not([type=range]):not([type=color]):not(.short),selec
 input[type=checkbox]{min-height:0;width:1.1rem;height:1.1rem;flex:none}
 input[type=range]{width:100%;padding:0}input[type=color]{width:2.75rem;padding:.15rem}
 .short{width:auto}
-button{cursor:pointer}button.main{background:var(--main);color:var(--onmain);border-color:var(--main);font-weight:600}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button.main{background:var(--main);color:var(--onmain);border-color:var(--main);font-weight:600}
 :focus-visible{outline:2px solid var(--main);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0;align-items:center}
 .line{display:grid;gap:.5rem;padding:.75rem 0;border-top:1px solid var(--line)}
@@ -156,6 +156,12 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:.25rem 1rem;margin:0}dt{color
       <p class="soft">Le fichier contient tous les réglages, mots de passe compris. Les sons n'y sont pas.</p>
       <div class="row"><a href="api/backup" download>Télécharger la sauvegarde</a></div>
       <label>Restaurer une sauvegarde<input id="restore" type="file" accept=".json,application/json"></label>
+      <h2>Firmware</h2>
+      <p class="soft" id="firmware"></p>
+      <label>Mettre un firmware signé sur le serveur<input id="firmwareFile" type="file" accept=".bin"></label>
+      <button type="button" class="main" id="flash">Mettre à jour le lapin</button>
+      <p class="soft">Notre firmware n'exécute que les programmes signés par ce serveur. Cette clé publique sert à le construire.</p>
+      <div class="row"><a href="api/program.pub" download="program.pub">Télécharger la clé publique</a></div>
       <h2>Oublier ce lapin</h2>
       <p class="soft">Possible quand il est débranché. Efface ses réglages.</p>
       <button type="button" id="forget">Oublier</button>
@@ -195,6 +201,7 @@ async function call(path, method, body, done) {
 const act = (type, value, done = 'Envoyé') => call(`rabbits/${mac}/action`, 'POST', typeof type == 'string' ? { type, value } : type, done)
 const current = () => status.rabbits.find(r => r.mac === mac)
 const when = t => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const version = v => v > 1e9 ? 'du ' + when(v * 1000) : v // numbered by the date it was built
 const options = (select, list) => select.replaceChildren(...list.map(([value, textContent]) => el('option', { value, textContent })))
 
 function tab(name) {
@@ -344,6 +351,8 @@ function drawState() {
   $('#facts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v || (r.online ? 'il le dira une fois au repos' : 'pas encore connu') })]))
   $('#update').hidden = !state.bytecode_revision || state.bytecode_revision.trim() === status.bytecode
   $('#update').textContent = 'Une nouvelle version de son programme est prête. Débranchez et rebranchez le lapin : il la télécharge en démarrant.'
+  $('#firmware').textContent = (s.firmware ? `Le lapin a la version ${version(s.firmware)}. ` : "Ce lapin a son firmware d'origine : il ne se met pas à jour à distance. ") + (status.firmware ? `Le serveur a la version ${version(status.firmware)}.` : "Le serveur n'a pas de firmware.")
+  $('#flash').disabled = !r.online || !s.firmware || !status.firmware
   if (changed('journal', status.events)) $('#journal').replaceChildren(...(status.events || []).map(e => el('li', {}, el('time', { textContent: when(e.at) }), el('span', { className: 'grow', textContent: (status.rabbits.length > 1 ? (status.rabbits.find(x => x.mac === e.mac)?.settings.name ?? e.mac) + ' · ' : '') + e.text }))))
 }
 async function load(redraw) {
@@ -378,6 +387,8 @@ $('#addStep').onclick = () => $('#steps').append(stepLine({ at: ($('#steps').las
 $('#tryChor').onclick = () => act('chor', chorText())
 $('#saveChor').onclick = async () => { const n = $('#chorName').value.trim(); if (!n) return tell('Donnez-lui un nom.'); if (await call('library/' + encodeURIComponent(n + '.chor'), 'PUT', chorText(), 'Chorégraphie gardée')) load() }
 $('#restore').onchange = async e => { const f = e.target.files[0]; if (f && confirm('Remplacer les réglages actuels par ceux de ce fichier ?') && await call('backup', 'PUT', f, 'Réglages restaurés')) load(true); e.target.value = '' }
+$('#firmwareFile').onchange = async e => { const f = e.target.files[0]; if (f && await call('firmware', 'PUT', f, 'Firmware enregistré sur le serveur')) load(); e.target.value = '' }
+$('#flash').onclick = async () => { if (confirm(`Installer la version ${version(status.firmware)} ? Laissez le lapin branché : il redémarre et revient après quelques minutes.`) && await call(`rabbits/${mac}/firmware`, 'POST', undefined, 'Demandé, le lapin redémarre')) load() }
 $('#forget').onclick = async () => { if (confirm('Effacer tous les réglages de ce lapin ?') && await call('rabbits/' + mac, 'DELETE', undefined, 'Lapin oublié')) load(true) }
 for (const p of ['Programme', 'Ztamps et bouton', 'Réglages']) for (const e of ['input', 'change']) $(`[data-tab="${p}"]`).addEventListener(e, touched)
 $('#main').onsubmit = async e => {

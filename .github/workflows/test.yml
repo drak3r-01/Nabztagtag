@@ -20,7 +20,7 @@ jobs:
           docker run -d --name nabaztag -p 8080:80 nabaztag
           sleep 2
           curl -fsS -o /tmp/bootcode "http://127.0.0.1:8080/vl/bc.jsp?v=0.0.0.12"
-          cmp /tmp/bootcode server/bootcode.bin
+          cmp -n "$(stat -c %s server/bootcode.bin)" /tmp/bootcode server/bootcode.bin
           docker exec nabaztag espeak-ng -v fr -w /dev/null "Bonjour"
   firmware:
     runs-on: ubuntu-latest
