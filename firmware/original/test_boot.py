@@ -122,6 +122,15 @@ if app:
     magic, crashes = struct.unpack("<II", uc.mem_read(IRAM + 0x20, 8))
     assert (magic, crashes) == (0x48535243, 0), "FAIL: the crash counter is %d" % crashes
     print("ok: guard -> stub -> %d bytes unpacked in external RAM, crash counter cleared" % len(image))
+if app:
+    # the server's "new firmware" order must lead to the rescue, not to the flash
+    asked = []
+    a = sym["reset_uc"] & ~1
+    uc.hook_add(UC_HOOK_CODE, lambda u, *_: (asked.append(1), u.emu_stop()), begin=a, end=a)
+    uc.reg_write(UC_ARM_REG_LR, 0)
+    uc.emu_start(sym["sysFlash"] | 1, 0, count=100_000)
+    assert asked and struct.unpack("<I", uc.mem_read(IRAM + 0x24, 4))[0] == 3, "FAIL: no restart into the rescue"
+    print("ok: an update order restarts into the rescue")
 # user stack: below the 0x480 + 0x200 bytes of the other modes' stacks
 print("ok: booted, ran the boot program and 20 turns of the main loop (emulated);"
       " lowest stack address %#x, floor %#x" % (low[0], sym["__heap_end__"]))

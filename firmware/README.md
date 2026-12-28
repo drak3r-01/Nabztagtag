@@ -33,7 +33,7 @@ C'est le firmware de Violet avec toutes ses fonctions, plus WPA2 et WPA3. Il pè
 
 Ce qui diffère du firmware d'origine :
 
-- **La mise à jour de Violet est désactivée** : elle écrivait depuis le début de la flash, ce qui aurait effacé la garde et le secours. La construction échoue si quelque chose l'appelle encore. La mise à jour à distance signée reste à brancher sur le serveur.
+- **La mise à jour de Violet est désactivée** : elle écrivait depuis le début de la flash, ce qui aurait effacé la garde et le secours. La construction échoue si quelque chose l'appelle encore. L'ordre « nouveau firmware » du serveur redémarre désormais le lapin dans le secours, qui télécharge `/vl/fw/app.bin`, vérifie sa signature et l'installe ; ce que le serveur a envoyé avec l'ordre est ignoré. Si le serveur n'a pas le fichier, le lapin attend dans le secours jusqu'à ce qu'on le débranche.
 - Après une minute en route et connecté au Wi-Fi, elle remet à zéro le compteur de la garde. Sinon, au quatrième démarrage, la garde lance le secours.
 
 `app/test.sh` vérifie le décompresseur, construit l'application et la démarre depuis la garde sur le processeur émulé. **Non vérifié : que la puce du lapin exécute du code depuis sa mémoire externe**, et à quelle vitesse (le son et les moteurs en dépendent). C'est la première chose à essayer sur un vrai lapin.

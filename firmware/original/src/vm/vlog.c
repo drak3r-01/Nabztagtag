@@ -9,6 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef NAB_APP
+#include "../../../boot/slots.h"
+#endif
 #include "ml674061.h"
 #include "common.h"
 
@@ -501,8 +504,13 @@ void sysFlash(uint8_t* firmware,int32_t len)
 {
 #ifdef NAB_APP
   /* Violet's update writes from address 0: here that would erase the guard and
-     the rescue, and brick the rabbit. Updates are signed slots (rescue/). */
+     the rescue, and brick the rabbit. What was sent is ignored: restart into the
+     rescue, which fetches the signed app from the server and checks it.
+     shortcut: if the server has none, the rabbit waits in the rescue until it is
+     unplugged. */
   (void)firmware; (void)len;
+  ((volatile struct crashes*)RAM_CRASHES)->count=MAX_CRASHES;
+  reset_uc();
 #else
   __disable_interrupt();
   flash_uc((uint8_t*)firmware,len,buffer_temp);
