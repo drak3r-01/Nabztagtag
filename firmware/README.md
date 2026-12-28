@@ -29,19 +29,23 @@ La garde lance le secours si l'application est incomplète ou abîmée, si on ti
 
 ## Le secours (`rescue/`)
 
-48 596 octets sur 53 248. Il lit les réglages Wi-Fi et l'adresse du serveur là où la page de réglage de Violet les enregistre, demande une adresse (DHCP ou fixe), télécharge `http://<serveur>/vl/fw/app.bin`, vérifie sa signature Ed25519, écrit la zone application et redémarre. Il utilise les pilotes d'origine de Violet (USB, radio), l'échange de clés WPA et WPA2 (voir `original/`) et une petite pile réseau écrite pour lui.
+52 404 octets sur 53 248 : il n'y a presque plus de place. Il lit les réglages Wi-Fi et l'adresse du serveur là où la page de réglage de Violet les enregistre (sa propre page écrit au même endroit), demande une adresse (DHCP ou fixe), télécharge `http://<serveur>/vl/fw/app.bin`, vérifie sa signature Ed25519, écrit la zone application et redémarre. Il utilise les pilotes d'origine de Violet (USB, radio), l'échange de clés WPA et WPA2 (voir `original/`) et une petite pile réseau écrite pour lui.
 
 | Essai | Ce qu'il couvre | Ce qu'il ne couvre pas |
 |---|---|---|
 | `rescue/test.sh` | la pile réseau contre le TCP de Linux avec des trames perdues, 20 000 sessions de trames abîmées, la signature | la puce |
+| `rescue/test.sh` (page de réglage) | la page servie à un vrai client TCP avec des trames perdues, l'adresse distribuée, les saisies refusées, ce qui est écrit, 20 000 visites abîmées | un vrai téléphone, le mode point d'accès de la radio |
 | `test/run.sh` | le code Wi-Fi contre notre propre point d'accès sur PC : WPA, WPA2, modes mixtes, renouvellement de clé, trames rejouées, falsifiées ou abîmées, WPA3 (SAE, trames de gestion protégées) | la puce radio, qui fait elle-même le chiffrement |
-| `rescue/test_fallback.sh` | les vrais binaires garde et secours, du démarrage sur une application vide jusqu'au lancement de la nouvelle | **la radio et le Wi-Fi** (remplacés), la durée réelle, la vraie flash |
+| `rescue/test_fallback.sh` | les vrais binaires garde et secours, du démarrage sans réglages ni application : page de réglage, écriture des réglages, téléchargement, lancement de la nouvelle | **la radio et le Wi-Fi** (remplacés), la durée réelle, la vraie flash |
+
+### La page de réglage
+
+Sans réglages valables, ou pendant 5 minutes après 5 échecs de suite, le lapin allume ses lampes en bleu et crée un réseau Wi-Fi ouvert, `Nabaztag-xxxx`. On s'y connecte, on ouvre `http://192.168.1.1/`, on donne le réseau, le mot de passe et l'adresse du serveur (des chiffres, pas un nom) ; il enregistre et redémarre. Comme ce réseau est ouvert, quelqu'un à portée peut pendant ce temps changer l'adresse du serveur, mais pas installer de programme : les mises à jour restent signées. La page n'est pas préremplie.
 
 Il manque au secours :
 
 - **Un essai du WPA2 sur la vraie radio** : l'échange de clés est testé, mais le chiffrement AES est fait par la puce Wi-Fi et rien ici ne la remplace.
-- **WPA3** : environ 12 Ko de code, il en reste 4,6. Le secours exige donc une box en WPA2, ou en mode mixte WPA2/WPA3.
-- **Une page de réglage** : si le Wi-Fi ou l'adresse du serveur change, il ne peut pas l'apprendre.
+- **WPA3** : environ 12 Ko de code, il en reste moins de 1. Le secours exige donc une box en WPA2, ou en mode mixte WPA2/WPA3.
 - **Un vrai aléa** pour l'échange WPA (il est prévisible, comme à l'origine).
 
 La clé publique qui accepte les mises à jour est donnée à la construction (`rescue/build.sh <dossier> <clé>`). La clé privée reste chez le propriétaire, jamais dans le dépôt : la perdre interdit toute mise à jour.

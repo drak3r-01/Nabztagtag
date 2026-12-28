@@ -1,5 +1,6 @@
 /* The rescue: join the Wi-Fi saved by the rabbit's setup page, fetch the signed
- * app from the server, check it, write it, restart. It has no setup page yet. */
+ * app from the server, check it, write it, restart. Its own setup page changes
+ * those settings. */
 #include <stdint.h>
 #include <string.h>
 
@@ -17,6 +18,9 @@
 
 #include "net.h"
 #include "update.h"
+#include "portal.h"
+#include "net/ieee80211.h"
+#include "../boot/slots.h"
 #include "pubkey.h" /* generated: update_pubkey[32] */
 
 /* from Violet's main.c */
@@ -32,6 +36,7 @@ extern const struct flash_ops flash;
 #define RED 0xFF0000u
 #define ORANGE 0xFF8000u
 #define VIOLET 0x8000FFu
+#define BLUE 0x0000FFu
 #define GREEN 0x00FF00u
 
 static void light(uint32_t color) { set_led(1, color); set_led(2, color); set_led(3, color); }
@@ -194,40 +199,6 @@ int rescue_join(void)
 	return 0;
 }
 
-/* "a.b.c.d[:port][/prefix]", as the setup page saves it. The rescue has no DNS. */
-static int server(uint32_t *ip, uint16_t *port, char *path, uint32_t cap)
-{
-	const uint8_t *p = CONF, *end = CONF + 40;
-	uint32_t v = 0, n = 0;
-
-	*ip = 0;
-	*port = 80;
-	for (int i = 0; i < 4; i++) {
-		if (p >= end || *p < '0' || *p > '9')
-			return -1;
-		for (v = 0; p < end && *p >= '0' && *p <= '9' && v < 256; p++)
-			v = v * 10 + (uint32_t)(*p - '0');
-		if (v > 255 || (i < 3 && (p >= end || *p++ != '.')))
-			return -1;
-		*ip = *ip << 8 | v;
-	}
-	if (p < end && *p == ':') {
-		for (v = 0, p++; p < end && *p >= '0' && *p <= '9' && v < 65536; p++)
-			v = v * 10 + (uint32_t)(*p - '0');
-		if (!v || v > 65535)
-			return -1;
-		*port = (uint16_t)v;
-	}
-	if (p < end && *p && *p != '/')
-		return -1;
-	while (p < end && *p && n < cap - 16)
-		path[n++] = (char)*p++;
-	while (n && path[n - 1] == '/')
-		n--;
-	memcpy(path + n, "/fw/app.bin", 12);
-	return 0;
-}
-
 static uint32_t be32(const uint8_t *p)
 {
 	return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
@@ -273,6 +244,53 @@ static void fetch_and_install(uint32_t ip, uint16_t port, const char *path)
 		;
 }
 
+/* from Violet's eapol.c */
+extern void mypassword_to_pmk(const uint8_t *password, uint8_t *ssid, int32_t ssidlength, uint8_t *pmk);
+
+/* The setup page, on an open network of the rabbit's own, "Nabaztag-xxxx".
+ * Restarts once it has saved; returns after `ms` without a visitor's settings
+ * (never if 0), so that a box slower to boot than the rabbit gets another go.
+ * shortcut: anyone nearby can use it meanwhile. They cannot install code
+ * (updates are signed), but they can point the rabbit elsewhere. */
+static void setup_page(uint32_t ms)
+{
+	static struct settings s;
+	static uint8_t ssid[] = "Nabaztag-0000", pmk[32];
+	uint32_t start = rescue_ms();
+
+	for (int i = 0; i < 4; i++)
+		ssid[9 + i] = (uint8_t)"0123456789abcdef"[rt2501_mac[4 + i / 2] >> (i & 1 ? 0 : 4) & 15];
+	light(BLUE);
+	rt2501_setmode(IEEE80211_M_MASTER, ssid, 6);
+	net_init(rt2501_mac, send, start);
+	net_portal(DOWNLOAD, 4096);
+	while (!net_portal_result(&s)) {
+		pump();
+		if (ms && rescue_ms() - start > ms) {
+			rt2501_setmode(IEEE80211_M_MANAGED, NULL, 0);
+			return;
+		}
+	}
+	wait_ms(1000); /* let the answer leave */
+	rt2501_setmode(IEEE80211_M_MANAGED, NULL, 0);
+	light(GREEN);
+	if (s.crypt & 0x60)
+		mypassword_to_pmk((const uint8_t *)s.key, (uint8_t *)s.ssid, (int32_t)strlen(s.ssid), pmk);
+	/* the whole sector is rewritten: keep what we do not know about.
+	 * A power cut here loses the settings, and the page comes back. */
+	memcpy(WORK, CONF, SECTOR);
+	portal_apply(&s, pmk, WORK);
+	if (!flash.erase((uint32_t)CONF))
+		for (uint32_t i = 0; i < SECTOR; i += 4) {
+			uint32_t w;
+			memcpy(&w, WORK + i, 4);
+			flash.program((uint32_t)CONF + i, w);
+		}
+	__disable_interrupt();
+	for (;;) /* restart */
+		;
+}
+
 int main(void)
 {
 	static char path[80];
@@ -281,18 +299,25 @@ int main(void)
 
 	start_hardware();
 	light(ORANGE);
-	int usable = CONF[207] == 0x47 && !server(&ip, &port, path, sizeof path);
-	if (!usable || start_radio()) {
-		/* nothing to try without settings or a radio */
+	if (start_radio()) {
+		/* nothing to do without a radio */
 		light(RED);
 		for (;;)
 			CLR_WDT;
 	}
-	for (;;) {
+	for (uint32_t start = rescue_ms(); rt2501_state() != RT2501_S_IDLE && rescue_ms() - start < 10000;)
+		pump();
+	if (CONF[207] != 0x47 || server_parse((const char *)CONF, &ip, &port, path))
+		setup_page(0);
+	for (int failures = 0;;) {
 		light(ORANGE);
 		if (!rescue_join())
 			fetch_and_install(ip, port, path);
 		light(RED);
 		wait_ms(5000);
+		if (++failures == 5) { /* the network or the server may have changed */
+			setup_page(5 * 60 * 1000);
+			failures = 0;
+		}
 	}
 }

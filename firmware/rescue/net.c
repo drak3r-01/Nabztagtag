@@ -6,9 +6,18 @@
 #define RETRY_MS 1000u
 #define TRIES 8
 
-static uint8_t mac[6], peer_mac[6], out[600];
+static uint8_t mac[6], peer_mac[6], out[1280];
 static net_send_fn tx;
 static uint32_t my_ip, netmask, gateway, rnd;
+
+#define PORTAL_IP 0xC0A80101u /* 192.168.1.1 */
+static struct {
+	uint8_t *buf;
+	uint32_t cap, len, next, from; /* the request being received */
+	uint16_t port;
+	int saved;
+	struct settings settings;
+} portal;
 
 /* DHCP */
 static struct { uint32_t xid, offered, server, at; int requesting; } dhcp;
@@ -309,6 +318,116 @@ static void tcp_input(const uint8_t *t, uint32_t n, uint32_t now)
 	}
 }
 
+/* one address to hand out: the setup page has one visitor */
+static void dhcp_serve(const uint8_t *d, uint32_t n)
+{
+	static const uint8_t all[6] = { 255, 255, 255, 255, 255, 255 };
+	static const uint8_t lease[] = { 1, 4, 255, 255, 255, 0, 51, 4, 0, 0, 2, 88,
+	                                 54, 4, 192, 168, 1, 1, 255 };
+	int type = 0;
+
+	if (n < 240 || d[0] != 1 || get32(d + 236) != 0x63825363)
+		return;
+	for (uint32_t i = 240; i + 2 < n && d[i] != 255;) {
+		if (d[i] == 0) { i++; continue; }
+		if (d[i] == 53)
+			type = d[i + 2];
+		i += 2u + d[i + 1];
+	}
+	if (type != 1 && type != 3)
+		return;
+	uint8_t *u = llc(0x0800) + 20, *r = u + 8;
+	r[0] = 2; r[1] = 1; r[2] = 6;
+	memcpy(r + 4, d + 4, 4); /* transaction */
+	put32(r + 16, PORTAL_IP + 1);
+	memcpy(r + 28, d + 28, 16);
+	put32(r + 236, 0x63825363);
+	r[240] = 53; r[241] = 1; r[242] = type == 1 ? 2 : 5;
+	memcpy(r + 243, lease, sizeof lease);
+	put16(u, 67);
+	put16(u + 2, 68);
+	put16(u + 4, 308);
+	send_ip(17, 0xFFFFFFFF, all, 308);
+}
+
+/* A web server with no connection state: our sequence number is whatever the
+ * visitor last acknowledged, a lost answer comes back when they repeat their
+ * request. Only a request split over several segments is kept. */
+static void serve(const uint8_t *t, uint32_t n, uint32_t from, const uint8_t src[6])
+{
+	uint32_t hl = (uint32_t)(t[12] >> 4) * 4, seq = get32(t + 4);
+	uint8_t flags = t[13];
+
+	if (hl < 20 || hl > n || (flags & 0x04))
+		return;
+	const uint8_t *p = t + hl;
+	uint32_t len = n - hl;
+	c.server = from;
+	c.port = get16(t);
+	c.sport = 80;
+	c.snd = get32(t + 8);
+	memcpy(peer_mac, src, 6);
+	if (flags & 0x02) {
+		c.snd = seq * 2654435761u;
+		c.rcv = seq + 1;
+		send_tcp(0x12, 0, 0);
+		return;
+	}
+	c.rcv = seq + len + (flags & 1);
+	if (!len) {
+		if (flags & 0x01)
+			send_tcp(0x10, 0, 0);
+		return;
+	}
+	int ours = portal.len && portal.port == c.port && portal.from == from;
+	if (ours && seq + len == portal.next) {
+		/* a repeat: answer again below, or acknowledge again */
+	} else if (ours && seq == portal.next && len < portal.cap - portal.len) {
+		memcpy(portal.buf + portal.len, p, len);
+		portal.len += len;
+		portal.next += len;
+	} else if (!ours && len < portal.cap && (!memcmp(p, "GET ", len < 4 ? len : 4) ||
+	                                         !memcmp(p, "POST ", len < 5 ? len : 5))) {
+		memcpy(portal.buf, p, len);
+		portal.len = len;
+		portal.port = c.port;
+		portal.from = from;
+		portal.next = seq + len;
+	} else {
+		return;
+	}
+	c.rcv = portal.next;
+	portal.buf[portal.len] = 0;
+	const char *req = (const char *)portal.buf, *body = 0;
+	for (uint32_t i = 0; !body && i + 4 <= portal.len; i++) /* strstr costs 1.4 KB */
+		if (!memcmp(req + i, "\r\n\r\n", 4))
+			body = req + i + 4;
+	uint32_t want = 0;
+	if (body && !strncmp(req, "POST ", 5)) {
+		const char *h = req;
+		while (h < body) { /* Content-Length, in any capitals */
+			static const char key[] = "\ncontent-length:";
+			uint32_t i = 0;
+			while (i < 16 && (h[i] | (h[i] >= 'A' && h[i] <= 'Z' ? 32 : 0)) == key[i])
+				i++;
+			if (i == 16) {
+				for (h += 16; *h == ' '; h++)
+					;
+				while (*h >= '0' && *h <= '9' && want < portal.cap)
+					want = want * 10 + (uint32_t)(*h++ - '0');
+				break;
+			}
+			h++;
+		}
+	}
+	if (!body || portal.len - (uint32_t)(body - req) < want) {
+		send_tcp(0x10, 0, 0);
+		return;
+	}
+	const char *answer = portal_answer(req, body, &portal.settings, &portal.saved);
+	send_tcp(0x19, answer, (uint32_t)strlen(answer));
+}
+
 static void ip_input(const uint8_t *ip, uint32_t n, const uint8_t src[6], uint32_t now)
 {
 	if (n < 20 || ip[0] >> 4 != 4)
@@ -320,6 +439,17 @@ static void ip_input(const uint8_t *ip, uint32_t n, const uint8_t src[6], uint32
 	const uint8_t *p = ip + hl;
 	uint32_t len = total - hl, from = get32(ip + 12), to = get32(ip + 16);
 	uint32_t pseudo = sum(ip + 12, 8, ip[9] + len);
+	if (portal.buf) {
+		if (ip[9] == 17 && len >= 8 && get16(p) == 68 && get16(p + 2) == 67) {
+			uint32_t ulen = get16(p + 4);
+			if (ulen >= 8 && ulen <= len)
+				dhcp_serve(p + 8, ulen - 8);
+		} else if (ip[9] == 6 && len >= 20 && to == PORTAL_IP && get16(p + 2) == 80 &&
+		           !fold(sum(p, len, pseudo))) {
+			serve(p, len, from, src);
+		}
+		return;
+	}
 	if (ip[9] == 17 && len >= 8) {
 		uint32_t ulen = get16(p + 4);
 		if (ulen < 8 || ulen > len || get16(p) != 67 || get16(p + 2) != 68)
@@ -364,6 +494,8 @@ void net_poll(uint32_t now)
 {
 	static const uint8_t all[6] = { 255, 255, 255, 255, 255, 255 }, zero[6];
 
+	if (portal.buf)
+		return; /* the visitor does the repeating */
 	if (!my_ip) {
 		if (!dhcp.at || now - dhcp.at >= RETRY_MS) {
 			if (dhcp.requesting && ++c.tries > TRIES) {
@@ -404,11 +536,26 @@ void net_init(const uint8_t m[6], net_send_fn send, uint32_t seed)
 	my_ip = netmask = gateway = 0;
 	memset(&dhcp, 0, sizeof dhcp);
 	memset(&c, 0, sizeof c);
+	memset(&portal, 0, sizeof portal);
 	rnd = seed;
 	dhcp.xid = seed * 2654435761u;
 }
 
 uint32_t net_ip(void) { return my_ip; }
+
+void net_portal(uint8_t *buf, uint32_t cap)
+{
+	portal.buf = buf;
+	portal.cap = cap;
+	my_ip = PORTAL_IP;
+	netmask = 0xFFFFFF00;
+}
+
+int net_portal_result(struct settings *s)
+{
+	*s = portal.settings;
+	return portal.saved;
+}
 
 void net_static(uint32_t ip, uint32_t mask, uint32_t gw)
 {

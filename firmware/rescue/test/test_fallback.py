@@ -1,6 +1,7 @@
 """The whole fallback on an emulated chip: the real guard and the real rescue
-binaries, on a flash whose app slot is empty. The guard starts the rescue, which
-gets an address, downloads the signed app from a real HTTP server over a TAP
+binaries, on a flash with no app and no settings. The guard starts the rescue,
+which serves its setup page to a real TCP client, saves what was typed and
+restarts; then it gets an address, downloads the signed app from a real HTTP server over a TAP
 interface, checks it, writes it with its own flash routines, and restarts; the
 guard then starts the app.
 
@@ -8,7 +9,7 @@ The radio is NOT emulated: associating is stubbed, and frames go straight to the
 TAP interface. The flash controller is a model of the command sequences in
 Violet's source. Needs root, `pip install unicorn cryptography`.
 Usage: sudo python3 test_fallback.py <build dir with guard.bin> <rescue dir>"""
-import fcntl, http.server, os, select, socket, struct, subprocess, sys, tempfile, threading, time, zlib
+import fcntl, hashlib, http.client, http.server, os, select, socket, struct, subprocess, sys, tempfile, threading, time, urllib.parse, zlib
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import *
@@ -26,11 +27,13 @@ rest += struct.pack("<II", 0xEAFFFFFE, 0xEAFFFFFE) + os.urandom(30000)
 slot = struct.pack("<III", 0x3142414E, 12 + len(rest), zlib.crc32(rest)) + rest
 update = slot + key.sign(slot)
 
-sym = {}
-for line in subprocess.check_output(["arm-none-eabi-nm", work + "/rescue.elf"], text=True).split("\n"):
+sym, sizes = {}, {}
+for line in subprocess.check_output(["arm-none-eabi-nm", "-S", work + "/rescue.elf"], text=True).split("\n"):
     f = line.split()
-    if len(f) == 3:
-        sym[f[2]] = int(f[0], 16) & ~1
+    if len(f) >= 3:
+        sym[f[-1]] = int(f[0], 16) & ~1
+    if len(f) == 4:
+        sizes[f[-1]] = int(f[1], 16)
 
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -48,24 +51,23 @@ tap = os.open("/dev/net/tun", os.O_RDWR)
 fcntl.ioctl(tap, 0x400454CA, struct.pack("16sH22x", b"nabtest", 0x1002))
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 SERVER, RABBIT = bytes([10, 99, 0, 1]), bytes([10, 99, 0, 2])
-for req, ip in ((0x8916, SERVER), (0x891C, bytes([255, 255, 255, 0]))):
-    fcntl.ioctl(s, req, struct.pack("16sH2s4s8x", b"nabtest", 2, b"\0\0", ip))
+def address(ip):
+    for req, a in ((0x8916, ip), (0x891C, bytes([255, 255, 255, 0]))):
+        fcntl.ioctl(s, req, struct.pack("16sH2s4s8x", b"nabtest", 2, b"\0\0", a))
+address(bytes([192, 168, 1, 2]))  # what the rabbit's own network hands out
 fcntl.ioctl(s, 0x8914, struct.pack("16sH22x", b"nabtest", 0x41))
 server_mac = fcntl.ioctl(s, 0x8927, struct.pack("16s24x", b"nabtest"))[18:24]
-httpd = http.server.ThreadingHTTPServer(("10.99.0.1", 0), H)
+httpd = http.server.ThreadingHTTPServer(("0.0.0.0", 0), H)
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 mac = bytes([2, 0, 0, 0, 0, 0x42])
 
-# --- the flash: guard, rescue, empty app, the settings Violet's setup page saves
+# --- the flash: guard, rescue, empty app, settings never written
 flash = bytearray(b"\xFF" * 0x20000)
 def put(at, data): flash[at:at + len(data)] = data
 put(0, open(guard_dir + "/guard.bin", "rb").read())
 put(0x1000, open(work + "/rescue.bin", "rb").read())
-conf = bytearray(4096)
-url = b"10.99.0.1:%d/vl" % httpd.server_port
-conf[0:len(url)] = url
-conf[41] = 1; conf[58:65] = b"Terrier"; conf[91] = 0x20; conf[207] = 0x47
-put(0x1F000, conf)
+put(0x1F000 + 300, b"not ours")
+url = "10.99.0.1:%d/vl" % httpd.server_port
 guard_and_rescue = bytes(flash[:APP])
 
 IRAM, XRAM, RX = 0x10000000, 0xD0000000, 0xD00F0000
@@ -97,7 +99,7 @@ def flash_write(u, access, addr, size, value, _):
     if state[-1:] == ["program"] or (state and state[0] == "programming"):
         if state[0] != "programming":
             state[:] = ["programming", 0]
-        assert size == 1 and off >= APP and off < 0x1F000, "program at %#x" % off
+        assert size == 1 and off >= APP, "program at %#x" % off
         flash[off] &= value
         state[1] += 1
         if state[1] == 4:
@@ -111,7 +113,9 @@ def flash_write(u, access, addr, size, value, _):
     elif off == 0x15554 and value == 0xA0:
         state.append("program")
     elif value == 0x30 and "erase" in state:
-        assert off >= APP and off < 0x1F000, "erase at %#x" % off
+        assert off >= APP, "erase at %#x" % off
+        if off == 0x1F000:
+            installed[0] = True  # the settings: a restart follows
         flash[off:off + 0x1000] = b"\xFF" * 0x1000
         dirty.append((off, 0x1000))
         erases[0] += 1
@@ -131,7 +135,7 @@ uc.hook_add(UC_HOOK_CODE, restore, begin=IRAM, end=IRAM + 0x3FFF)
 def word(a): return struct.unpack("<I", uc.mem_read(a, 4))[0]
 t0 = time.monotonic()
 def now(): return int((time.monotonic() - t0) * 1000) + 1
-incoming, installed = [], [False]
+incoming, installed, modes = [], [False], []
 
 def ipsum(b):
     s = sum(struct.unpack("!%dH" % (len(b) // 2), b))
@@ -178,15 +182,21 @@ def stub(u, addr, size, name):
     elif name == "usbhost_events":
         u.mem_write(sym["counter_timer"], struct.pack("<I", now()))  # the timer interrupt
         ret()
+    elif name == "rt2501_driver_install":
+        u.mem_write(sym["rt2501_mac"], mac)  # the real driver reads it from the radio
+        ret(0)
     elif name == "rescue_join":
-        u.mem_write(sym["rt2501_mac"], mac)
         ret(0)
     elif name == "__disable_interrupt":
         lr = u.reg_read(UC_ARM_REG_LR) & ~1
-        if installed[0] and sym["main"] <= lr < sym["main"] + 0x400:
-            u.emu_stop()  # main() now waits for the watchdog to restart the chip
+        if installed[0] and any(sym[f] <= lr < sym[f] + sizes[f] for f in ("main", "setup_page") if f in sizes):
+            u.emu_stop()  # main() or the setup page now waits for the watchdog to restart the chip
         else:
             ret()
+    elif name == "rt2501_setmode":
+        ssid = u.reg_read(UC_ARM_REG_R1)
+        modes.append((u.reg_read(UC_ARM_REG_R0), bytes(u.mem_read(ssid, 14)) if ssid else b""))
+        ret()
     else:
         if name == "update_apply":
             installed[0] = True
@@ -195,7 +205,7 @@ def stub(u, addr, size, name):
 for name in """wdt_start init_spi init_led_rgb_driver set_led usbctrl_init usbhost_init
         rt2501_driver_install usbhost_events rt2501_timer rt2501_receive rt2501_send hcd_free
         disable_ohci_irq enable_ohci_irq __enable_interrupt __disable_interrupt rescue_join
-        update_apply""".split():
+        update_apply rt2501_setmode""".split():
     if name in sym:
         uc.hook_add(UC_HOOK_CODE, stub, name, begin=sym[name], end=sym[name])
     else:
@@ -216,6 +226,32 @@ def run(seconds=240):
         pc = uc.reg_read(UC_ARM_REG_PC) | (1 if uc.reg_read(UC_ARM_REG_CPSR) & 0x20 else 0)
     raise SystemExit("FAIL: timed out at %#x, requests %s" % (uc.reg_read(UC_ARM_REG_PC), hits))
 
+typed = {"s": "Terrier", "p": "carotte et foin", "t": "4", "u": url}
+answers = []
+def visitor():
+    for _ in range(60):  # until the rabbit is up, as a phone that rejoins
+        c = http.client.HTTPConnection("192.168.1.1", timeout=200)
+        try:
+            c.request("POST", "/", urllib.parse.urlencode(typed))
+            break
+        except OSError:
+            time.sleep(1)
+    answers.append(c.getresponse().read().decode())
+t = threading.Thread(target=visitor, daemon=True)
+t.start()
+run()
+t.join(10)
+assert answers and "Enregistré" in answers[0], "the setup page did not answer"
+assert modes[0][1] == b"Nabaztag-0042\0" and len(modes) == 2, modes
+conf = bytes(flash[0x1F000:])
+assert conf[:len(url) + 1] == url.encode() + b"\0" and conf[41] == 1 and conf[58:66] == b"Terrier\0"
+assert conf[91] == 0x40 and conf[92:108] == b"carotte et foin\0" and conf[207] == 0x47
+assert conf[175:207] == hashlib.pbkdf2_hmac("sha1", b"carotte et foin", b"Terrier", 4096, 32)
+assert conf[300:308] == b"not ours", "bytes we do not know about were lost"
+assert bytes(flash[:APP]) == guard_and_rescue and not hits
+address(SERVER)
+installed[0] = False
+
 run()
 assert installed[0] and not started, "the rescue did not get as far as installing"
 assert bytes(flash[APP:APP + len(slot)]) == slot, "app slot is not what was signed"
@@ -226,4 +262,4 @@ assert bytes(flash[0x1F000:]) == bytes(conf), "settings changed"
 installed[0] = False
 run()
 assert started, "the guard did not start the new app"
-print("ok: guard -> rescue -> DHCP, HTTP, signature, %d sectors written -> restart -> guard -> app (emulated chip)" % erases[0])
+print("ok: guard -> rescue -> setup page, saved -> restart -> DHCP, HTTP, signature, %d sectors written -> restart -> guard -> app (emulated chip)" % (erases[0] - 1))

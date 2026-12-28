@@ -6,7 +6,7 @@
 #include "../net.h"
 
 static const uint8_t mac[6] = { 2, 0, 0, 0, 0, 1 }, srv[6] = { 2, 0, 0, 0, 0, 2 };
-static uint8_t last[600], body[4096];
+static uint8_t last[1280], body[4096], request[513];
 static uint32_t last_len;
 static void send(const uint8_t d[6], const uint8_t *f, uint32_t n) { (void)d; memcpy(last, f, n); last_len = n; }
 
@@ -121,6 +121,48 @@ int main(void)
 			if (asked && net_get_result(&got) == 1) { done++; break; }
 		}
 	}
+	/* the setup page: requests whole, split, repeated and damaged */
+	unsigned long saved = 0;
+	for (int run = 0; run < 20000; run++) {
+		static const char *const parts[] = {
+			"GET / HTTP/1.1\r\n\r\n", "POST / HTTP/1.1\r\nContent-Length: ", "28", "\r\n\r\n",
+			"s=a&t=0&p=&u=1.2.3.4", "%41&%", "&s=&u=", "99999999999",
+			"POST / HTTP/1.1\r\nContent-Length: 28\r\n\r\ns=a&t=0&p=&u=1.2.3.4%2Fvl" };
+		struct settings set;
+		uint32_t seq = r();
+		net_init(mac, send, r());
+		net_portal(request, sizeof request - 1);
+		for (int i = 0; i < 20; i++) {
+			memset(f, 0, sizeof f);
+			memcpy(f, "\xaa\xaa\x03\0\0\0\x08\0", 8);
+			uint8_t *ip = f + 8, *p = ip + 20;
+			const char *part = parts[r() % 9];
+			uint32_t len = r() % 8 ? strlen(part) : r() % 700, n, s;
+			for (n = 0; n < len; n++) p[20 + n] = (uint8_t)(n < strlen(part) ? (uint32_t)part[n] : r());
+			ip[0] = 0x45; ip[9] = 6;
+			put32(ip + 12, 0xC0A80102);
+			put32(ip + 16, 0xC0A80101);
+			ip[2] = (40 + len) >> 8; ip[3] = 40 + len;
+			p[1] = 1 + r() % 2; p[3] = 80;
+			if (r() % 6 == 0) seq -= len; /* a repeat */
+			put32(p + 4, seq);
+			seq += len;
+			p[12] = 0x50; p[13] = r() % 12 ? 0x18 : r();
+			n = 48 + len;
+			if (r() % 8 == 0)
+				for (int k = r() % 4; k >= 0; k--) f[r() % n] = r();
+			cksum(ip + 10, ip, 20, 0);
+			s = 6 + 20 + len;
+			for (int k = 12; k < 20; k += 2) s += ip[k] << 8 | ip[k + 1];
+			cksum(p + 16, p, 20 + len, s);
+			uint8_t *exact = malloc(n);
+			memcpy(exact, f, n);
+			net_input(exact, n, srv, 1);
+			free(exact);
+			if (net_portal_result(&set)) { saved++; break; }
+		}
+	}
+	printf("ok: 20000 fuzzed visits of the setup page, %lu saved\n", saved);
 	printf("ok: 20000 fuzzed sessions, %lu got an address, %lu downloads completed\n", ips, done);
-	return ips > 1000 && done > 100 ? 0 : 1;
+	return ips > 1000 && done > 100 && saved > 100 ? 0 : 1;
 }

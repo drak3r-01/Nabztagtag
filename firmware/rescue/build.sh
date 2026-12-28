@@ -31,7 +31,7 @@ for s in "$o"/sys/asm/*.s; do # CRLF and "\" continuations, see original/build.s
 	tr -d '\r' <"$s" | sed -e :a -e '/\\$/{N;s/\\\n//;ba' -e '}' >"$out/$(basename "$s")"
 	compile "$out/$(basename "$s")"
 done
-for f in main.c net.c update.c flash.c ../boot/slots.c; do
+for f in main.c net.c portal.c update.c flash.c ../boot/slots.c; do
 	compile "$f" -Wall -Wextra -Werror -isystem "$o/inc"
 done
 printf '#define WDT_KICK() do { *(volatile unsigned char *)0xB7E00000 = 0xC3; *(volatile unsigned char *)0xB7E00000 = 0x3C; } while (0)\n' >"$out/wdt.h"
@@ -42,3 +42,4 @@ arm-none-eabi-gcc --specs=nosys.specs -nostartfiles -mcpu=arm7tdmi -mthumb -mthu
 arm-none-eabi-objcopy -O binary "$out/rescue.elf" "$out/rescue.raw"
 python3 mkslot.py "$out/rescue.raw" "$out/rescue.bin"
 echo "rescue.bin: $(wc -c <"$out/rescue.bin") of $((52 * 1024)) bytes"
+[ "$(wc -c <"$out/rescue.bin")" -le $((52 * 1024)) ] || { echo "the rescue does not fit its slot" >&2; exit 1; }

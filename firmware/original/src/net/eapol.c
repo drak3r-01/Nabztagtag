@@ -109,7 +109,7 @@ void F(const uint8_t *password, uint16_t passwordlength,
 
 /**
  * @brief FIXME
- * Output must be 40 bytes long, only the first 32 bytes are useful
+ * Writes exactly 32 bytes: the original wrote 40, past its callers' buffers
  *
  * @param [in]  password    Buffer for the password
  * @param [in]  ssid        Buffer of the SSID
@@ -121,7 +121,9 @@ static void password_to_pmk(const uint8_t *password,
                             uint8_t *pmk)
 {
   F(password, strlen((char*)password), ssid, ssidlength, 4096, 1, pmk);
-  F(password, strlen((char*)password), ssid, ssidlength, 4096, 2, pmk+20);
+  uint8_t second[20];
+  F(password, strlen((char*)password), ssid, ssidlength, 4096, 2, second);
+  memcpy(pmk+20, second, 12);
 }
 
 /**

@@ -1,10 +1,11 @@
-/* The smallest network stack the rescue needs: ARP, DHCP, and one HTTP GET over
- * TCP. One connection, data accepted in order only. Frames are what the Wi-Fi
+/* The smallest network stack the rescue needs: ARP, DHCP, one HTTP GET over
+ * TCP, and the other side of both for the setup page. TCP: One connection, data accepted in order only. Frames are what the Wi-Fi
  * driver exchanges: an LLC/SNAP header (8 bytes, ending in the EtherType) and
  * the packet. */
 #ifndef NET_H
 #define NET_H
 #include <stdint.h>
+#include "portal.h"
 
 typedef void (*net_send_fn)(const uint8_t dst[6], const uint8_t *frame, uint32_t len);
 
@@ -21,4 +22,11 @@ void net_get(uint32_t server, uint16_t port, const char *path,
              uint8_t *body, uint32_t cap);
 /* 0: in progress, 1: done (*len bytes), -1: failed */
 int net_get_result(uint32_t *len);
+
+/* The setup page, on a network of our own: we are 192.168.1.1, hand out
+ * 192.168.1.2 and answer HTTP. buf (cap bytes) holds a request being received.
+ * Call after net_init. */
+void net_portal(uint8_t *buf, uint32_t cap);
+/* 1 once the form has been accepted */
+int net_portal_result(struct settings *s);
 #endif
