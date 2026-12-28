@@ -37,7 +37,9 @@ Ce qui diffère du firmware d'origine :
 - Elle annonce sa version au serveur (`bc.jsp?…&fw=<version>`, la même que dans l'en-tête de la zone ; par défaut la date de construction). C'est ce qui distingue ce firmware d'un lapin d'origine.
 - Après une minute en route et connecté au Wi-Fi, elle remet à zéro le compteur de la garde. Sinon, au quatrième démarrage, la garde lance le secours.
 
-`app/test.sh` vérifie le décompresseur, construit l'application et la démarre depuis la garde sur le processeur émulé. **Non vérifié : que la puce du lapin exécute du code depuis sa mémoire externe**, et à quelle vitesse (le son et les moteurs en dépendent). C'est la première chose à essayer sur un vrai lapin.
+`app/test.sh` vérifie le décompresseur, construit l'application et la démarre depuis la garde sur le processeur émulé. `app/test_update.sh` rejoue une mise à jour à distance avec les vrais binaires : redémarrage dans le secours, téléchargement, vérification, écriture, puis démarrage de la nouvelle application.
+
+**Non vérifié : que la puce du lapin exécute du code depuis sa mémoire externe**, et à quelle vitesse (le son et les moteurs en dépendent). C'est la première chose à essayer sur un vrai lapin.
 
 ## Le secours (`rescue/`)
 

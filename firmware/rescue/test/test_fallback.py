@@ -8,7 +8,11 @@ guard then starts the app.
 The radio is NOT emulated: associating is stubbed, and frames go straight to the
 TAP interface. The flash controller is a model of the command sequences in
 Violet's source. Needs root, `pip install unicorn cryptography`.
-Usage: sudo python3 test_fallback.py <build dir with guard.bin> <rescue dir>"""
+Usage: sudo python3 test_fallback.py <build dir with guard.bin> <rescue dir>
+With two more arguments, old.bin and new.bin (app slots from ../../app/build.sh),
+it replays a remote update instead: the old app runs, has been told to update
+(the crash counter says so, as its sysFlash leaves it), and the rescue must
+install the new one. The result is written to <rescue dir>/installed.bin."""
 import fcntl, hashlib, http.client, http.server, os, select, socket, struct, subprocess, sys, tempfile, threading, time, urllib.parse, zlib
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE
@@ -25,6 +29,9 @@ APP = 0xE000
 rest = struct.pack("<I8I", 2, 0x08000000 + APP + 48, *[0x08000000 + APP + 52] * 7)
 rest += struct.pack("<II", 0xEAFFFFFE, 0xEAFFFFFE) + os.urandom(30000)
 slot = struct.pack("<III", 0x3142414E, 12 + len(rest), zlib.crc32(rest)) + rest
+remote = sys.argv[3:5]
+if remote:
+    old, slot = (open(f, "rb").read() for f in remote)
 update = slot + key.sign(slot)
 
 sym, sizes = {}, {}
@@ -68,6 +75,12 @@ put(0, open(guard_dir + "/guard.bin", "rb").read())
 put(0x1000, open(work + "/rescue.bin", "rb").read())
 put(0x1F000 + 300, b"not ours")
 url = "10.99.0.1:%d/vl" % httpd.server_port
+if remote:
+    put(0xE000, old)
+    conf = bytearray(4096)  # as the setup page saved it
+    conf[0:len(url)] = url.encode()
+    conf[41] = 1; conf[58:65] = b"Terrier"; conf[91] = 0x20; conf[207] = 0x47
+    put(0x1F000, conf)
 guard_and_rescue = bytes(flash[:APP])
 
 IRAM, XRAM, RX = 0x10000000, 0xD0000000, 0xD00F0000
@@ -226,40 +239,49 @@ def run(seconds=240):
         pc = uc.reg_read(UC_ARM_REG_PC) | (1 if uc.reg_read(UC_ARM_REG_CPSR) & 0x20 else 0)
     raise SystemExit("FAIL: timed out at %#x, requests %s" % (uc.reg_read(UC_ARM_REG_PC), hits))
 
-typed = {"s": "Terrier", "p": "carotte et foin", "t": "4", "u": url}
-answers = []
-def visitor():
-    for _ in range(60):  # until the rabbit is up, as a phone that rejoins
-        c = http.client.HTTPConnection("192.168.1.1", timeout=200)
-        try:
-            c.request("POST", "/", urllib.parse.urlencode(typed))
-            break
-        except OSError:
-            time.sleep(1)
-    answers.append(c.getresponse().read().decode())
-t = threading.Thread(target=visitor, daemon=True)
-t.start()
-run()
-t.join(10)
-assert answers and "Enregistré" in answers[0], "the setup page did not answer"
-assert modes[0][1] == b"Nabaztag-0042\0" and len(modes) == 2, modes
-conf = bytes(flash[0x1F000:])
-assert conf[:len(url) + 1] == url.encode() + b"\0" and conf[41] == 1 and conf[58:66] == b"Terrier\0"
-assert conf[91] == 0x40 and conf[92:108] == b"carotte et foin\0" and conf[207] == 0x47
-assert conf[175:207] == hashlib.pbkdf2_hmac("sha1", b"carotte et foin", b"Terrier", 4096, 32)
-assert conf[300:308] == b"not ours", "bytes we do not know about were lost"
-assert bytes(flash[:APP]) == guard_and_rescue and not hits
-address(SERVER)
-installed[0] = False
+if remote:
+    address(SERVER)
+    uc.mem_write(IRAM + 0x20, struct.pack("<II", 0x48535243, 3))
+    saved = bytes(conf)
+else:
+    typed = {"s": "Terrier", "p": "carotte et foin", "t": "4", "u": url}
+    answers = []
+    def visitor():
+        for _ in range(60):  # until the rabbit is up, as a phone that rejoins
+            c = http.client.HTTPConnection("192.168.1.1", timeout=200)
+            try:
+                c.request("POST", "/", urllib.parse.urlencode(typed))
+                break
+            except OSError:
+                time.sleep(1)
+        answers.append(c.getresponse().read().decode())
+    t = threading.Thread(target=visitor, daemon=True)
+    t.start()
+    run()
+    t.join(10)
+    assert answers and "Enregistré" in answers[0], "the setup page did not answer"
+    assert modes[0][1] == b"Nabaztag-0042\0" and len(modes) == 2, modes
+    conf = bytes(flash[0x1F000:])
+    assert conf[:len(url) + 1] == url.encode() + b"\0" and conf[41] == 1 and conf[58:66] == b"Terrier\0"
+    assert conf[91] == 0x40 and conf[92:108] == b"carotte et foin\0" and conf[207] == 0x47
+    assert conf[175:207] == hashlib.pbkdf2_hmac("sha1", b"carotte et foin", b"Terrier", 4096, 32)
+    assert conf[300:308] == b"not ours", "bytes we do not know about were lost"
+    assert bytes(flash[:APP]) == guard_and_rescue and not hits
+    address(SERVER)
+    installed[0] = False
 
 run()
 assert installed[0] and not started, "the rescue did not get as far as installing"
 assert bytes(flash[APP:APP + len(slot)]) == slot, "app slot is not what was signed"
 assert bytes(flash[:APP]) == guard_and_rescue, "guard or rescue changed"
-assert bytes(flash[0x1F000:]) == bytes(conf), "settings changed"
+assert bytes(flash[0x1F000:]) == (saved if remote else bytes(conf)), "settings changed"
 
 # the watchdog fires: reset, internal RAM kept
 installed[0] = False
 run()
 assert started, "the guard did not start the new app"
-print("ok: guard -> rescue -> setup page, saved -> restart -> DHCP, HTTP, signature, %d sectors written -> restart -> guard -> app (emulated chip)" % (erases[0] - 1))
+if not remote:
+    print("ok: guard -> rescue -> setup page, saved -> restart -> DHCP, HTTP, signature, %d sectors written -> restart -> guard -> app (emulated chip)" % (erases[0] - 1))
+else:
+    open(work + "/installed.bin", "wb").write(flash[APP:APP + len(slot)])
+    print("ok: told to update -> rescue -> DHCP, HTTP, signature, %d sectors written -> guard -> new app (emulated chip)" % erases[0])
