@@ -2,13 +2,17 @@ package main
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -105,5 +109,30 @@ func (s *Server) updateFirmware(mac string) error {
 		return err
 	}
 	s.note(mac, "Mise à jour vers le firmware %s demandée", version)
+	return nil
+}
+
+const programKeyFile = "program.key"
+
+// signProgram adds what our firmware asks of the program it downloads: a
+// signature by this server's own key. A stock rabbit stops reading at "Mind".
+func (s *Server) signProgram() error {
+	path := s.dir(programKeyFile)
+	seed, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		seed = make([]byte, ed25519.SeedSize)
+		rand.Read(seed)
+		err = keep(path, bytes.NewReader(seed))
+	}
+	if err != nil {
+		return err
+	}
+	if len(seed) != ed25519.SeedSize { // a new one would lock out the rabbits built for it
+		return errors.New(path + " is damaged, restore it from a copy")
+	}
+	key := ed25519.NewKeyFromSeed(seed)
+	program := bootcode[len("amber")+8 : len(bootcode)-len("Mind")]
+	s.program = slices.Concat(bootcode, ed25519.Sign(key, slices.Concat([]byte("NABPROG1"), program)))
+	s.programKey = key.Public().(ed25519.PublicKey)
 	return nil
 }

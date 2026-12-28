@@ -87,6 +87,8 @@ Puis débranchez et rebranchez le lapin : il télécharge le nouveau programme �
 
 Le panneau sait déjà mettre à jour à distance un lapin qui a notre futur firmware : dans « Système », on dépose le fichier signé, puis « Mettre à jour le lapin ». Le lapin télécharge le fichier, vérifie sa signature et l'installe.
 
+Ce firmware n'exécutera que les programmes signés par votre serveur. La clé est créée au premier démarrage dans le volume `data`, fichier `program.key` : gardez-en une copie à l'abri. Si elle est perdue, le lapin refuse le programme du serveur jusqu'à ce qu'on lui installe un firmware construit avec la nouvelle clé publique, téléchargeable dans « Système ».
+
 Ce bouton est bloqué pour un lapin d'origine, et l'ordre envoyé n'a aucun effet sur lui. Rien n'a encore été essayé sur un vrai lapin : il n'y a pour l'instant aucun firmware à installer.
 
 ## Voix naturelle et commandes vocales (facultatif)
@@ -140,7 +142,7 @@ Le lapin télécharge ce programme en mémoire à chaque démarrage. Seuls votre
 - Le trafic se règle à la main ou par l'API, faute de source gratuite et sans compte.
 - Non repris des services de Violet : Facebook, Twitter, le pilotage d'un ordinateur, le Mir:ror, le premier Nabaztag sans micro, les phrases dans d'autres langues que le français, et le courrier en POP3 (IMAP seulement).
 - Le volume se règle avec la molette du lapin.
-- La sauvegarde ne contient ni vos sons ni les messages enregistrés : ils sont dans le volume `data`.
+- La sauvegarde ne contient ni la clé `program.key`, ni vos sons ni les messages enregistrés : ils sont dans le volume `data`.
 - Sans `PASSWORD`, toute personne sur votre réseau peut commander le lapin. N'ouvrez pas ce serveur sur Internet.
 
 ## Réglages du conteneur

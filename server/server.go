@@ -131,16 +131,18 @@ type Server struct {
 	file              string
 	store             *store
 
-	mu       sync.Mutex
-	rabbits  map[string]*Rabbit
-	sessions map[string]*session
-	streams  map[string]*context.CancelFunc // stops the stream a rabbit is playing
-	records  map[string][]byte              // last recording, as the rabbit sent it
-	lastTag  map[string]seenTag
-	playing  map[string]*playlist // what a rabbit in interactive mode plays
-	mails    map[string]int       // unread mails at the last look
-	booted   map[string]string    // firmware each rabbit gave when it started, until it connects
-	events   []Event
+	mu         sync.Mutex
+	rabbits    map[string]*Rabbit
+	sessions   map[string]*session
+	streams    map[string]*context.CancelFunc // stops the stream a rabbit is playing
+	records    map[string][]byte              // last recording, as the rabbit sent it
+	lastTag    map[string]seenTag
+	playing    map[string]*playlist // what a rabbit in interactive mode plays
+	mails      map[string]int       // unread mails at the last look
+	program    []byte               // the bytecode as rabbits download it, signed
+	programKey []byte               // the public key that checks it
+	booted     map[string]string    // firmware each rabbit gave when it started, until it connects
+	events     []Event
 }
 
 // Event is a line of the page's journal.
@@ -167,6 +169,9 @@ func newServer(file string) (*Server, error) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, err
 		}
+	}
+	if err := s.signProgram(); err != nil {
+		return nil, err
 	}
 	raw, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {

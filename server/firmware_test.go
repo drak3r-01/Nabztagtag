@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"encoding/binary"
 	"hash/crc32"
 	"net/http/httptest"
+	"os"
 	"testing"
 )
 
@@ -60,5 +62,30 @@ func TestFirmware(t *testing.T) {
 		if boot(stock); do("POST", order, nil).Code != 400 {
 			t.Errorf("a stock rabbit (%q) was given the order", stock)
 		}
+	}
+}
+
+func TestSignedProgram(t *testing.T) {
+	s := testServer(t)
+	get := func(s *Server, path string) []byte {
+		w := httptest.NewRecorder()
+		s.routes().ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w.Body.Bytes()
+	}
+	sent, key := get(s, "/vl/bc.jsp"), get(s, "/api/program.pub")
+	end := len(bootcode)
+	if !bytes.Equal(sent[:end], bootcode) || len(sent) != end+64 {
+		t.Fatal("a stock rabbit would not find its program")
+	}
+	if !ed25519.Verify(key, append([]byte("NABPROG1"), sent[13:end-4]...), sent[end:]) {
+		t.Fatal("bad signature")
+	}
+	again, err := newServer(s.file)
+	if err != nil || !bytes.Equal(again.program, s.program) {
+		t.Fatal("the key changed after a restart", err)
+	}
+	os.WriteFile(s.dir(programKeyFile), []byte("short"), 0o600)
+	if _, err := newServer(s.file); err == nil {
+		t.Fatal("a damaged key was accepted")
 	}
 }

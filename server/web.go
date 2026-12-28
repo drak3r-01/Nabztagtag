@@ -39,7 +39,7 @@ func (s *Server) routes() http.Handler {
 			q := r.URL.Query()
 			slog.Info("a rabbit starts", "from", r.RemoteAddr, "mac", mac(q.Get("m")), "firmware", q.Get("fw"))
 			s.started(mac(q.Get("m")), q.Get("fw"))
-			serve(w, "application/octet-stream", bootcode)
+			serve(w, "application/octet-stream", s.program)
 		})
 		m.HandleFunc("GET "+vl+"/locate.jsp", s.handleLocate)
 		m.HandleFunc("GET "+vl+"/rfid.jsp", s.handleRFID)
@@ -85,6 +85,9 @@ func (s *Server) routes() http.Handler {
 			err = os.Remove(path)
 		}
 		reply(w, err)
+	}))
+	m.HandleFunc("GET /api/program.pub", s.owner(func(w http.ResponseWriter, r *http.Request) {
+		serve(w, "application/octet-stream", s.programKey)
 	}))
 	m.HandleFunc("PUT /api/firmware", s.owner(s.handleKeepFirmware))
 	m.HandleFunc("POST /api/rabbits/{mac}/firmware", s.owner(func(w http.ResponseWriter, r *http.Request) {

@@ -160,6 +160,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:.25rem 1rem;margin:0}dt{color
       <p class="soft" id="firmware"></p>
       <label>Mettre un firmware signé sur le serveur<input id="firmwareFile" type="file" accept=".bin"></label>
       <button type="button" class="main" id="flash">Mettre à jour le lapin</button>
+      <p class="soft">Notre firmware n'exécute que les programmes signés par ce serveur. Cette clé publique sert à le construire.</p>
+      <div class="row"><a href="api/program.pub" download="program.pub">Télécharger la clé publique</a></div>
       <h2>Oublier ce lapin</h2>
       <p class="soft">Possible quand il est débranché. Efface ses réglages.</p>
       <button type="button" id="forget">Oublier</button>
