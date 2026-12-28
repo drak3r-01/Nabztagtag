@@ -39,10 +39,18 @@ jobs:
           rabbit=http://127.0.0.1:8080/api/rabbits/0019db00beef
           curl -fsS -u x:carotte -d '{"text":"Bonjour"}' -o /tmp/voice.wav $rabbit/preview
           file /tmp/voice.wav | grep WAVE
-          curl -fsS -u x:carotte -X PUT -d '{"name":"Lapinou"}' $rabbit
+          status | jq '.rabbits[0].settings | .name = "Lapinou"' | curl -fsS -u x:carotte -X PUT -d @- $rabbit
           docker compose restart
           for _ in $(seq 20); do status | jq -e '.rabbits[0].settings.name == "Lapinou"' && break; sleep 1; done
           status | jq -e '.rabbits[0].settings.name == "Lapinou"'
+      - name: The backup of the README, there and back
+        run: |
+          docker compose cp nabaztag:/data ./sauvegarde
+          test -s sauvegarde/program.key
+          docker compose down -v && docker compose up -d --wait
+          docker run --rm --volumes-from nabaztag -v "$PWD/sauvegarde:/sauvegarde:ro" alpine sh -c 'cp -r /sauvegarde/. /data/ && chown -R 1000:1000 /data'
+          docker compose restart && sleep 2
+          curl -fsS -u x:carotte http://127.0.0.1:8080/api/status | jq -e '.rabbits[0].settings.name == "Lapinou"'
       - name: Image size
         run: |
           size=$(docker image inspect nabaztag -f '{{.Size}}')
