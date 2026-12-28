@@ -1,23 +1,10 @@
-/**
- * @file aes128.h
- * @author RedoX <dev@redox.ws> - 2017
- * @date 2017/02/02
- * @brief RT2501 Wifi/Network driver
+/* AES-128 key unwrap (RFC 3394): how a WPA2 access point sends the group key.
  */
-#ifndef _AES128_H
-#define _AES128_H_
-
+#ifndef AES128_H
+#define AES128_H
 #include <stdint.h>
 
-struct aes128_context {
-	uint8_t state[256];
-};
-
-void aes128_init(struct aes128_context *aes, const uint8_t *key, uint16_t length);
-
-void aes128_crypt(struct aes128_context *aes, uint8_t *out,
-                  const uint8_t *in, uint16_t length);
-void aes128_decrypt(struct aes128_context *aes, uint8_t *out,
-                    const uint8_t *in, uint16_t length);
-
-#endif /* _aes128_H_ */
+/* in: len bytes, a multiple of 8, at least 24. out: len - 8 bytes.
+ * 0 if the integrity check holds, -1 otherwise (out is then zeroed). */
+int key_unwrap(const uint8_t kek[16], const uint8_t *in, uint32_t len, uint8_t *out);
+#endif

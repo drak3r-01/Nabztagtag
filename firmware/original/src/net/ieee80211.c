@@ -62,6 +62,8 @@ static int16_t ieee80211_rssi_average;
 
 uint8_t ieee80211_authmode;
 uint8_t ieee80211_encryption;
+/* IEEE80211_CIPHER_* of broadcast frames, which may differ from ours */
+uint8_t ieee80211_group_cipher;
 uint8_t ieee80211_key[IEEE80211_MAX_KEYLEN];
 
 
@@ -667,6 +669,7 @@ static void ieee80211_associate(void)
   switch(ieee80211_encryption&0xF0)
   {
     case IEEE80211_CRYPT_WPA:
+      ieee80211_group_cipher = IEEE80211_CIPHER_TKIP;
       *(write_ptr++) = IEEE80211_ELEMID_VENDOR;
       *(write_ptr++) = 0x16;//+4;
       for(i=0;i<sizeof(ieee80211_vendor_wpa_id);i++)
@@ -694,22 +697,12 @@ static void ieee80211_associate(void)
       *(write_ptr-1) = IEEE80211_AUTH_PSK;
       break;
     case IEEE80211_CRYPT_WPA2:
-      /* Okay, so... Both TKIP and CCMP are available, pick CCMP
-       * Note: This "hack" is quite fragile since it relies on hardcoded bit values
-       *       that "magically" become IEEE80211 compatible cipher values.
-       *       It also works because we only support two ciphers: TKIP and CCMP) as
-       *       it uses all four available low bits in ieee80211_encryption
-       *
-       * There's one more line for the hack just before the "break"
-       */
-      if(ieee80211_encryption&0x08)       /* 0x08 = 0b1000 */     /* Group cipher */
-        ieee80211_encryption &= ~(0x04);  /* 0x04 = 0b0100 */
-      if(ieee80211_encryption&0x02)       /* 0x02 = 0b0010 */     /* Pairwise cipher */
-        ieee80211_encryption &= ~0x01;    /* 0x01 = 0b0001 */
-#ifdef DEBUG_WIFI
-      sprintf(dbg_buffer,"ieee80211_assoc Encryption: 0x%02X"EOL,ieee80211_encryption);
-      DBG_WIFI(dbg_buffer);
-#endif
+      /* the low bits, from the scan: 8 group AES, 4 group TKIP, 2 pairwise AES,
+       * 1 pairwise TKIP. AES wins when both are offered; none given means AES. */
+      ieee80211_group_cipher = (ieee80211_encryption&0x0C) == 0x04 ?
+                                 IEEE80211_CIPHER_TKIP : IEEE80211_CIPHER_CCMP;
+      ieee80211_encryption = IEEE80211_CRYPT_WPA2 |
+        ((ieee80211_encryption&0x03) == 0x01 ? IEEE80211_CIPHER_TKIP : IEEE80211_CIPHER_CCMP);
 
       *(write_ptr++) = 0x30;   // RSN IE
       *(write_ptr++) = 0x14;//+4; // Length
@@ -718,14 +711,14 @@ static void ieee80211_associate(void)
       /* Group cipher: AES */
       for(i=0;i<IEEE80211_OUI_LEN-1;i++)
         *(write_ptr++) = ieee80211_wpa2_oui[i];
-      *(write_ptr++) = (ieee80211_encryption&0x0C)>>1; /* 0x0C = 0b1100 */
+      *(write_ptr++) = ieee80211_group_cipher;
       /* 1 pairwise */
       *(write_ptr++) = 0x01;
       *(write_ptr++) = 0x00;
       /* Unicast cipher: TKIP or AES */
       for(i=0;i<IEEE80211_OUI_LEN-1;i++)
         *(write_ptr++) = ieee80211_wpa2_oui[i];
-      *(write_ptr++) = (ieee80211_encryption&0x03)<<1; /* 0x03 = 0b0011 */
+      *(write_ptr++) = ieee80211_encryption&0x0F;
       /* 1 auth key management */
       *(write_ptr++) = 0x01;
       *(write_ptr++) = 0x00;
@@ -736,8 +729,6 @@ static void ieee80211_associate(void)
           /* RSN Capability */
       *(write_ptr++) = 0x00;
       *(write_ptr++) = 0x00;
-      /* Final line for this hack, reset "normal" cipher using pairwise cipher 0x03 = 0b0011 */
-      ieee80211_encryption = (ieee80211_encryption&0xF0)|((ieee80211_encryption&0x03)<<1);
       break;
     default:
 #ifdef DEBUG_WIFI
@@ -898,7 +889,7 @@ static void ieee80211_input_shared_auth(uint16_t algorithm,
 			frame_current = tagged_parameters;
 			frame_end = tagged_parameters + tagged_length;
 
-			while(frame_current < frame_end) {
+			while(frame_end - frame_current >= 2 && frame_end - frame_current >= frame_current[1] + 2) {
 				if(frame_current[0] == IEEE80211_ELEMID_CHALLENGE) {
 					challenge = &frame_current[2];
 					challenge_length = frame_current[1];
@@ -1052,8 +1043,9 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 				char ssid[IEEE80211_SSID_MAXLEN+1];
 
 				ssid_present = 0;
-				while(frame_current < frame_end) {
-					if(frame_current[0] == IEEE80211_ELEMID_SSID) {
+				ssid[0] = 0;
+				while(frame_end - frame_current >= 2 && frame_end - frame_current >= frame_current[1] + 2) {
+					if(frame_current[0] == IEEE80211_ELEMID_SSID && frame_current[1] <= IEEE80211_SSID_MAXLEN) {
 						ssid_present = 1;
 						for(i=0;i<frame_current[1];i++)
 							ssid[i] = frame_current[i+2];
@@ -1110,7 +1102,9 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 					else
 						scan_result.encryption = IEEE80211_CRYPT_NONE;
 
-					while(frame_current < frame_end) {
+					/* an element that runs past the frame ends the list */
+					while(frame_end - frame_current >= 2 && frame_end - frame_current >= frame_current[1] + 2) {
+						uint8_t *element_end = frame_current + 2 + frame_current[1];
 						switch(frame_current[0]) {
 							case IEEE80211_ELEMID_SSID:
 								if(frame_current[1] < sizeof(scan_result.ssid)) {
@@ -1120,7 +1114,7 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 								}
 								break;
 							case IEEE80211_ELEMID_DSPARMS:
-								scan_result.channel = frame_current[2];
+								if(frame_current[1]) scan_result.channel = frame_current[2];
 								break;
 							case IEEE80211_ELEMID_RATES:
 							case IEEE80211_ELEMID_XRATES:
@@ -1144,13 +1138,14 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
                 #endif
                 //frame_current += frame_current[1];
 
+                scan_result.encryption = IEEE80211_CRYPT_UNSUPPORTED;
                 current = &frame_current[2];
-                /* Element 1: Group cipher suites (OUIs) */
-                count = (current[0] << 0)|(current[1] << 8);
+                /* version, then exactly one group cipher suite */
+                if(element_end - current < 2 + IEEE80211_OUI_LEN + 2) break;
                 current += 2;
                 found = 0;
                 scan_result.encryption = 0;
-                for(i=0;i<count;i++) {
+                for(i=0;i<1;i++) {
                   if(memcmp(current, ieee80211_wpa2_oui,  IEEE80211_OUI_LEN-1) == 0)
                   {
                     if(*(current+IEEE80211_OUI_LEN-1) == IEEE80211_CIPHER_TKIP)
@@ -1175,6 +1170,10 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
                 /* Element 2: Pairwise cipher suites (OUIs) */
                 count = (current[0] << 0)|(current[1] << 8);
                 current += 2;
+                if(count*IEEE80211_OUI_LEN + 2 > (uint32_t)(element_end - current)) {
+                  scan_result.encryption = IEEE80211_CRYPT_UNSUPPORTED;
+                  break;
+                }
                 found = 0;
                 for(i=0;i<count;i++) {
                   if(memcmp(current, ieee80211_wpa2_oui,  IEEE80211_OUI_LEN-1) == 0)
@@ -1201,6 +1200,10 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
                 /* Element 5: Auth key management suites (OUIs) */
                 count = (current[0] << 0)|(current[1] << 8);
                 current += 2;
+                if(count*IEEE80211_OUI_LEN > (uint32_t)(element_end - current)) {
+                  scan_result.encryption = IEEE80211_CRYPT_UNSUPPORTED;
+                  break;
+                }
                 found = 0;
                 for(i=0;i<count;i++) {
                   if(memcmp(current, ieee80211_wpa2_oui,  IEEE80211_OUI_LEN-1) == 0)
@@ -1217,7 +1220,6 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 
                 scan_result.encryption |= IEEE80211_CRYPT_WPA2;
                 DBG_WIFI("WPA2 supported"EOL);
-                frame_current += frame_current[1];
                 break;
               }
 							case IEEE80211_ELEMID_VENDOR:
@@ -1230,7 +1232,8 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 								/* Minimal size of a WPA element */
 								if(frame_current[1] < 22) break;
 
-                if(scan_result.encryption == IEEE80211_CRYPT_WPA2)
+                if((scan_result.encryption&0xF0) == IEEE80211_CRYPT_WPA2 &&
+                   scan_result.encryption != IEEE80211_CRYPT_UNSUPPORTED)
                   break;
 
 								/* Check RSN IE */
@@ -1251,6 +1254,7 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 								current += 2;
 
 								/* Element 3: Unicast cipher suites (OUIs) */
+								if(count*IEEE80211_OUI_LEN + 2 > (uint32_t)(element_end - current)) break;
 								found = 0;
 								for(i=0;i<count;i++) {
                   if(memcmp(current, ieee80211_wpa_oui,  IEEE80211_OUI_LEN-1) == 0)
@@ -1271,6 +1275,7 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 								current += 2;
 
 								/* Element 5: Auth key management suites (OUIs) */
+								if(count*IEEE80211_OUI_LEN > (uint32_t)(element_end - current)) break;
 								found = 0;
 								for(i=0;i<count;i++) {
                   if(memcmp(current, ieee80211_wpa_oui,  IEEE80211_OUI_LEN-1) == 0)
@@ -1404,6 +1409,7 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 				if(memcmp(fr->i_addr2, ieee80211_assoc_mac, IEEE80211_ADDR_LEN) != 0) break;
 				if(memcmp(fr->i_addr3, ieee80211_assoc_bssid, IEEE80211_ADDR_LEN) != 0) break;
 
+				if(frame_end - frame_current < 4) break;
 				assoc_code = ((frame_current[2] << 0)|(frame_current[3] << 8));
 				if(assoc_code != IEEE80211_STATUS_SUCCESS)  {
 #ifdef DEBUG_WIFI

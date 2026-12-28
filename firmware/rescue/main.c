@@ -138,12 +138,13 @@ static void scanned(struct rt2501_scan_result *r, void *unused)
 
 static int hex(int c) { return c <= '9' ? c - '0' : (c | 32) - 'a' + 10; }
 
-/* 0 once associated. Open, WEP and WPA-TKIP, as Violet's boot program does. */
+/* 0 once associated: open, WEP, WPA or WPA2. */
 __attribute__((noinline))
 int rescue_join(void)
 {
 	static uint8_t key[64], ssid[33];
-	uint8_t crypt = CONF[91];
+	static uint8_t tried_wpa;
+	uint8_t crypt = CONF[91] & 0xF0, offered;
 	uint32_t start = rescue_ms();
 
 	memcpy(ssid, CONF + 58, 32);
@@ -161,8 +162,16 @@ int rescue_join(void)
 		return -1;
 
 	memset(key, 0, sizeof key);
+	offered = found.encryption & 0xF0;
 	if (crypt == 0x20 || crypt == 0x40) {
-		memcpy(key, CONF + 175, 32); /* the PMK */
+		/* The scan knows the ciphers. Saved WPA on a box that shows WPA2: try
+		 * WPA first, as the stock rabbit does, then WPA2. Never go downwards. */
+		if (offered == 0x40 && (crypt == 0x40 || tried_wpa))
+			crypt = found.encryption;
+		else if (crypt == 0x40)
+			return -1;
+		tried_wpa = !tried_wpa;
+		memcpy(key, CONF + 175, 32); /* the PMK, the same for both */
 	} else if (crypt == 0x10) {
 		/* 5 or 13 characters, or their hexadecimal form */
 		uint32_t n = 0;

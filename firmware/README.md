@@ -29,16 +29,18 @@ La garde lance le secours si l'application est incomplète ou abîmée, si on ti
 
 ## Le secours (`rescue/`)
 
-47 932 octets sur 53 248. Il lit les réglages Wi-Fi et l'adresse du serveur là où la page de réglage de Violet les enregistre, demande une adresse (DHCP ou fixe), télécharge `http://<serveur>/vl/fw/app.bin`, vérifie sa signature Ed25519, écrit la zone application et redémarre. Il utilise les pilotes d'origine de Violet (USB, radio, WPA) et une petite pile réseau écrite pour lui.
+48 596 octets sur 53 248. Il lit les réglages Wi-Fi et l'adresse du serveur là où la page de réglage de Violet les enregistre, demande une adresse (DHCP ou fixe), télécharge `http://<serveur>/vl/fw/app.bin`, vérifie sa signature Ed25519, écrit la zone application et redémarre. Il utilise les pilotes d'origine de Violet (USB, radio), l'échange de clés WPA et WPA2 (voir `original/`) et une petite pile réseau écrite pour lui.
 
 | Essai | Ce qu'il couvre | Ce qu'il ne couvre pas |
 |---|---|---|
 | `rescue/test.sh` | la pile réseau contre le TCP de Linux avec des trames perdues, 20 000 sessions de trames abîmées, la signature | la puce |
+| `test/run.sh` | le code Wi-Fi contre notre propre point d'accès sur PC : WPA, WPA2, modes mixtes, renouvellement de clé, trames rejouées, falsifiées ou abîmées | la puce radio, qui fait elle-même le chiffrement |
 | `rescue/test_fallback.sh` | les vrais binaires garde et secours, du démarrage sur une application vide jusqu'au lancement de la nouvelle | **la radio et le Wi-Fi** (remplacés), la durée réelle, la vraie flash |
 
 Il manque au secours :
 
-- **WPA2** : il ne sait rejoindre que les réseaux du firmware d'origine (ouvert, WEP, WPA-TKIP).
+- **Un essai du WPA2 sur la vraie radio** : l'échange de clés est testé, mais le chiffrement AES est fait par la puce Wi-Fi et rien ici ne la remplace.
+- **WPA3** : il demanderait environ 10 Ko (chiffre de Naboot), il en reste 4,6.
 - **Une page de réglage** : si le Wi-Fi ou l'adresse du serveur change, il ne peut pas l'apprendre.
 - **Un vrai aléa** pour l'échange WPA (il est prévisible, comme à l'origine).
 
@@ -58,6 +60,7 @@ C, comme l'original : le code de Violet (environ 17 000 lignes, pilotes radio et
 
 ```sh
 firmware/build.sh                  # gcc, gcc-arm-none-eabi, pip install unicorn
+firmware/test/run.sh               # gcc, pip install cryptography
 firmware/rescue/test.sh            # root ou sudo, pip install cryptography
 firmware/rescue/test_fallback.sh   # idem
 ```

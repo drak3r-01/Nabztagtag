@@ -315,6 +315,7 @@ extern uint16_t ieee80211_assoc_rateset;
 
 extern uint8_t ieee80211_authmode;
 extern uint8_t ieee80211_encryption;
+extern uint8_t ieee80211_group_cipher;
 extern uint8_t ieee80211_key[];
 
 struct ieee80211_sta_state {
