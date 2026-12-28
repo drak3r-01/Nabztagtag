@@ -26,6 +26,11 @@
 
 #include "net/ieee80211.h"
 #include "net/eapol.h"
+#ifdef WPA3
+#include "net/wpa3.h"
+#else
+#define ieee80211_sae_active 0
+#endif
 
 
 const uint8_t ieee80211_broadcast_address[IEEE80211_ADDR_LEN] =
@@ -595,7 +600,10 @@ static void ieee80211_deauth_sta(int32_t index, uint16_t reason)
   }
 }
 
-static void ieee80211_associate(void)
+#ifndef WPA3
+static
+#endif
+void ieee80211_associate(void)
 {
 //#pragma pack(1)
 	struct {
@@ -605,7 +613,7 @@ static void ieee80211_associate(void)
 		+2+IEEE80211_SSID_MAXLEN
 		+2+8
 		+2+4
-		+2+0x16];//+4];
+		+2+0x16+3];
 	} *assoc;
 //#pragma pack()
 	uint8_t *write_ptr;
@@ -729,6 +737,19 @@ static void ieee80211_associate(void)
           /* RSN Capability */
       *(write_ptr++) = 0x00;
       *(write_ptr++) = 0x00;
+#ifdef WPA3
+      if(ieee80211_sae_active)
+      {
+        write_ptr[-3] = WPA3_AKM_SAE;
+        write_ptr[-2] = 0x80; /* capable of protected management frames */
+        if(ieee80211_sae_h2e)
+        {
+          *(write_ptr++) = 244; /* RSN extension: hash-to-element */
+          *(write_ptr++) = 1;
+          *(write_ptr++) = 0x20;
+        }
+      }
+#endif
       break;
     default:
 #ifdef DEBUG_WIFI
@@ -761,7 +782,10 @@ static void ieee80211_associate(void)
 	0				/* PacketId */
 				 );
 
-	if(!rt2501_tx(assoc, sizeof(TXD_STRUC)+frame_length)) {
+	disable_ohci_irq(); /* WPA3 gets here from the main loop */
+	int8_t sent = rt2501_tx(assoc, sizeof(TXD_STRUC)+frame_length);
+	enable_ohci_irq();
+	if(!sent) {
 		DBG_WIFI("TX error in ieee80211_associate"EOL);
 		ieee80211_state = IEEE80211_S_IDLE;
 		return;
@@ -1103,6 +1127,9 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 						scan_result.encryption = IEEE80211_CRYPT_NONE;
 
 					/* an element that runs past the frame ends the list */
+#ifdef WPA3
+					uint8_t wpa3 = 0;
+#endif
 					while(frame_end - frame_current >= 2 && frame_end - frame_current >= frame_current[1] + 2) {
 						uint8_t *element_end = frame_current + 2 + frame_current[1];
 						switch(frame_current[0]) {
@@ -1210,6 +1237,14 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
                   {
                     if(*(current+IEEE80211_OUI_LEN-1) == IEEE80211_AUTH_PSK)
                       found = 1;
+#ifdef WPA3
+                    if(*(current+IEEE80211_OUI_LEN-1) == IEEE80211_AUTH_PSK)
+                      wpa3 |= WPA3_F_PSK;
+                    if(*(current+IEEE80211_OUI_LEN-1) == WPA3_AKM_SAE) {
+                      wpa3 |= WPA3_F_SAE;
+                      found = 1;
+                    }
+#endif
                   }
                   current += IEEE80211_OUI_LEN;
                 }
@@ -1295,11 +1330,19 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 								scan_result.encryption = IEEE80211_CRYPT_WPA;
 								break;
 							}
+#ifdef WPA3
+							case 244: /* RSN extension */
+								if(frame_current[1] && (frame_current[2] & 0x20)) wpa3 |= WPA3_F_H2E;
+								break;
+#endif
 							default:
 								break;
 						}
 						frame_current += (frame_current[1] + 2);
 					}
+#ifdef WPA3
+					wpa3_seen(scan_result.bssid, wpa3);
+#endif
 					if(scan_result.rateset == 0) scan_result.rateset = IEEE80211_RATEMASK_1;
 
 					ieee80211_scallback(&scan_result, ieee80211_scallback_userparam);
@@ -1325,6 +1368,15 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 					if(memcmp(fr->i_addr1, rt2501_mac, IEEE80211_ADDR_LEN) != 0) break;
 					if(memcmp(fr->i_addr2, ieee80211_assoc_mac, IEEE80211_ADDR_LEN) != 0) break;
 					if(memcmp(fr->i_addr3, ieee80211_assoc_bssid, IEEE80211_ADDR_LEN) != 0) break;
+#ifdef WPA3
+					if(ieee80211_sae_active) {
+						if(((frame_current[0] << 0)|(frame_current[1] << 8)) == 3) /* SAE */
+							wpa3_input_auth((frame_current[2] << 0)|(frame_current[3] << 8),
+									(frame_current[4] << 0)|(frame_current[5] << 8),
+									&frame_current[6], length-sizeof(struct ieee80211_frame)-6);
+						break;
+					}
+#endif
 					if(ieee80211_authmode == IEEE80211_AUTH_OPEN) {
 						/* Open authentication */
 						if(((frame_current[0] << 0)|(frame_current[1] << 8)) != IEEE80211_AUTH_ALG_OPEN) {
@@ -1444,9 +1496,13 @@ static void ieee80211_input_mgt(uint8_t *frame, uint32_t length, int16_t rssi)
 			if(ieee80211_mode == IEEE80211_M_MANAGED) {
 				/* Managed mode */
 				if(ieee80211_state != IEEE80211_S_IDLE) {
-					if(memcmp(fr->i_addr1, rt2501_mac, IEEE80211_ADDR_LEN) != 0) break;
+					if(memcmp(fr->i_addr1, rt2501_mac, IEEE80211_ADDR_LEN) != 0
+					   && memcmp(fr->i_addr1, ieee80211_broadcast_address, IEEE80211_ADDR_LEN) != 0) break;
 					if(memcmp(fr->i_addr2, ieee80211_assoc_mac, IEEE80211_ADDR_LEN) != 0) break;
 					if(memcmp(fr->i_addr3, ieee80211_assoc_bssid, IEEE80211_ADDR_LEN) != 0) break;
+#ifdef WPA3
+					if(!wpa3_mgmt_ok(frame, length)) break;
+#endif
 
 #ifdef DEBUG_WIFI
 					sprintf(dbg_buffer, "Lost connection (0x%04x) !"EOL,
@@ -1859,6 +1915,52 @@ void rt2501_scan(const uint8_t *ssid, rt2501_scan_callback callback, void *userp
 	ieee80211_state = IEEE80211_S_IDLE;
 }
 
+#ifdef WPA3
+/* an SAE authentication frame: algorithm 3, then whatever SAE puts there */
+int ieee80211_send_sae(uint16_t seq, uint16_t status, const uint8_t *body, uint32_t length)
+{
+	struct {
+		TXD_STRUC txd;
+		struct ieee80211_frame header;
+		uint8_t auth[];
+	} *fr;
+	uint32_t frame_length = sizeof(struct ieee80211_frame)+6+length;
+	uint16_t duration;
+	int sent;
+
+	disable_ohci_irq();
+	fr = hcd_malloc(sizeof(TXD_STRUC)+frame_length+7, COMRAM,15);
+	enable_ohci_irq();
+	if(fr == NULL) return 0;
+
+	fr->header.i_fc[0] = IEEE80211_FC0_TYPE_MGT|IEEE80211_FC0_SUBTYPE_AUTH
+			|(IEEE80211_FC0_VERSION_0 << IEEE80211_FC0_VERSION_SHIFT);
+	fr->header.i_fc[1] = IEEE80211_FC1_DIR_NODS;
+	duration = rt2501_txtime(frame_length, ieee80211_mask_to_rate(ieee80211_lowest_txrate))+IEEE80211_SIFS;
+	fr->header.i_dur[0] = ((duration & 0x00ff) >> 0);
+	fr->header.i_dur[1] = ((duration & 0xff00) >> 8);
+	memcpy(fr->header.i_addr1, ieee80211_assoc_mac, IEEE80211_ADDR_LEN);
+	memcpy(fr->header.i_addr2, rt2501_mac, IEEE80211_ADDR_LEN);
+	memcpy(fr->header.i_addr3, ieee80211_assoc_bssid, IEEE80211_ADDR_LEN);
+	fr->header.i_seq[0] = 0;
+	fr->header.i_seq[1] = 0;
+	fr->auth[0] = 3;
+	fr->auth[1] = 0;
+	fr->auth[2] = seq;
+	fr->auth[3] = 0;
+	fr->auth[4] = status;
+	fr->auth[5] = status >> 8;
+	memcpy(fr->auth+6, body, length);
+
+	rt2501_make_tx_descriptor(&fr->txd, RT2501_CIPHER_NONE, 0, 0, 1, 0, 0, 1, 0,
+		ieee80211_mask_to_rt2501rate(ieee80211_lowest_txrate), frame_length, 0, 0);
+	disable_ohci_irq();
+	sent = rt2501_tx(fr, sizeof(TXD_STRUC)+frame_length);
+	enable_ohci_irq();
+	return sent;
+}
+#endif
+
 void rt2501_auth(const uint8_t *ssid, const uint8_t *mac,
 		 const uint8_t *bssid, uint8_t channel,
 		 uint16_t rateset,
@@ -1895,6 +1997,9 @@ void rt2501_auth(const uint8_t *ssid, const uint8_t *mac,
 	ieee80211_assoc_rateset = rateset;
 
 	ieee80211_encryption = encryption;
+#ifdef WPA3
+	wpa3_reset();
+#endif
 	switch(ieee80211_encryption&0xF0) {
 		case IEEE80211_CRYPT_NONE:
 			ieee80211_authmode = IEEE80211_AUTH_OPEN;
@@ -1940,6 +2045,15 @@ void rt2501_auth(const uint8_t *ssid, const uint8_t *mac,
 	rt2501_set_bssid(ieee80211_assoc_bssid);
 
 	DBG_WIFI("Sending auth request"EOL);
+#ifdef WPA3
+	if((ieee80211_encryption&0xF0) == IEEE80211_CRYPT_WPA2) {
+		rt2501_write(rt2501_dev, RT2501_TXRX_CSR5,
+			     ieee80211_mask_to_rt2501mask(ieee80211_assoc_rateset));
+		rt2501_switch_channel(ieee80211_assoc_channel);
+		if(wpa3_begin())
+			return;
+	}
+#endif
 
 	/* Send the initial AUTH frame */
 	do {

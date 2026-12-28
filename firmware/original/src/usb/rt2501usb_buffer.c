@@ -20,6 +20,9 @@
 
 #include "net/eapol.h"                // llc_* stuff
 #include "net/ieee80211.h"            // ieee80211* stuff
+#ifdef WPA3
+#include "net/wpa3.h"
+#endif
 
 static struct rt2501buffer *head, *queue;
 
@@ -97,6 +100,9 @@ struct rt2501buffer *rt2501_receive(void)
 {
   struct rt2501buffer *r;
 
+#ifdef WPA3
+  wpa3_poll();
+#endif
   while(1)
   {
     disable_ohci_irq();

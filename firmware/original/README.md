@@ -18,6 +18,16 @@ python3 test_boot.py /tmp/lapin   # pip install unicorn
 - `src/net/aes128.c` : déchiffrement de la clé de groupe.
 - `src/net/ieee80211.c` : bornes sur les balises et les demandes de sonde reçues, chiffrement de groupe distinct (box en mode mixte), analyse des balises WPA2 réparée.
 
+## WPA3 (même essai, même limite)
+
+Compilé avec `-DWPA3` : dans le firmware complet, pas dans le secours. SAE (par recherche du point et par « hash-to-element »), jeton anti-saturation, trames de gestion protégées (802.11w). La machine à états est dans `src/wpa3/station.c`.
+
+`src/wpa3/{p256,sae,sha256,cmac}.c`, leurs en-têtes et `../test/wpa3/` viennent de [ClaraVnk/nabaztag](https://github.com/ClaraVnk/nabaztag) (commit `04dffa4`, Apache 2.0, licence dans `src/wpa3/LICENSE`). Une correction : `bip_cmac_128` couvrait aussi la durée et le numéro de séquence, aucune vraie trame diffusée ne passait.
+
+À vérifier sur un vrai lapin : la durée des calculs (plusieurs secondes à chaque connexion, environ 1,4 s par multiplication sur la courbe d'après leur estimation), la pile, le déchiffrement par la puce des trames de gestion adressées au lapin. Le hasard vient du minuteur et de la force du signal : faible, à remplacer.
+
+Si le WPA3 échoue sur une box qui accepte aussi le WPA2, la tentative suivante se fait en WPA2.
+
 Reste connu, présent à l'origine : une trame de données non chiffrée est acceptée sur un réseau WPA. À traiter avec la radio sous la main.
 
 ## Origine

@@ -316,6 +316,8 @@ extern uint16_t ieee80211_assoc_rateset;
 extern uint8_t ieee80211_authmode;
 extern uint8_t ieee80211_encryption;
 extern uint8_t ieee80211_group_cipher;
+/* 200 ms ticks: an SAE step is computed for seconds on the rabbit */
+#define IEEE80211_SAE_TIMEOUT 50
 extern uint8_t ieee80211_key[];
 
 struct ieee80211_sta_state {

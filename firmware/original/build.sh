@@ -25,7 +25,7 @@ PY
 
 # the flags of RedoXyde's Makefile, without the debug options
 CFLAGS="--specs=nosys.specs -O1 -mthumb -mthumb-interwork -mcpu=arm7tdmi \
- -fdata-sections -ffunction-sections -fno-exceptions -fno-delete-null-pointer-checks -Iinc -Isys/inc"
+ -fdata-sections -ffunction-sections -fno-exceptions -fno-delete-null-pointer-checks -DWPA3 -Iinc -Isys/inc"
 objs=
 for f in src/*.c src/*/*.c sys/src/*.c "$out/dumpbc.c" sys/asm/*.s; do
 	o="$out/$(basename "$f").o"

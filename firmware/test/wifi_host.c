@@ -8,6 +8,7 @@
  *   rx <frame>                          an 802.11 frame from the radio
  *   send <mac> <payload>                the application sends
  *   timer
+ *   password <passphrase>              what the setup page would have saved
  * Outputs: tx <cipher> <frame>, key <index> <cipher> <key> <txmic> <rxmic>,
  * data <payload>, then "ok <state> <eapol state> <crypt>". */
 #include <stdio.h>
@@ -25,6 +26,10 @@
 #include "usb/rt2501usb_buffer.h"
 #include "net/ieee80211.h"
 #include "net/eapol.h"
+#ifdef WPA3
+#include "net/wpa3.h"
+volatile uint32_t counter_timer;
+#endif
 
 uint8_t rt2501_mac[IEEE80211_ADDR_LEN] = {0x00, 0x19, 0xdb, 0x01, 0x02, 0x03};
 PDEVINFO rt2501_dev;
@@ -148,6 +153,11 @@ int main(void)
 		} else if (sscanf(line, "send %4095s %4095s", a, b) == 2) {
 			unhex(a, mac, 6);
 			rt2501_send(x, unhex(b, x, sizeof x), mac, 0, 0);
+#ifdef WPA3
+		} else if (sscanf(line, "password %4095s", a) == 1) {
+			b[unhex(a, (uint8_t *)b, 64)] = 0;
+			ieee80211_sae_password((uint8_t *)b);
+#endif
 		} else if (!strncmp(line, "timer", 5)) {
 			ieee80211_timer();
 		}

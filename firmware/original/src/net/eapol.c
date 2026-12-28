@@ -25,6 +25,13 @@
 #include "net/rc4.h"
 #include "net/ieee80211.h"
 #include "net/aes128.h"
+#ifdef WPA3
+#include "net/sha256.h"
+#include "net/cmac.h"
+#include "net/wpa3.h"
+#else
+#define ieee80211_sae_active 0
+#endif
 
 /**
  * @brief Fill a buffer with random data
@@ -229,6 +236,15 @@ static void compute_ptk(uint8_t *pmk,
     memcpy(&concatenation[position], anonce, EAPOL_NONCE_LENGTH);
   position += EAPOL_NONCE_LENGTH;
 
+#ifdef WPA3
+  if(ieee80211_sae_active)
+  {
+    /* KCK, KEK and TK, derived with SHA-256 */
+    sha256_kdf(ptk, 48, pmk, EAPOL_MASTER_KEY_LENGTH,
+               "Pairwise key expansion", concatenation, position);
+    return;
+  }
+#endif
   prf(pmk, EAPOL_MASTER_KEY_LENGTH,
       ptk_prefix, sizeof(ptk_prefix),
       concatenation, position,
@@ -320,8 +336,11 @@ static int same(const uint8_t *a, const uint8_t *b, uint32_t n)
   return !diff;
 }
 
+/* 0 is "as the key management says": AES-CMAC with WPA3 */
 static uint8_t expected_version(void)
 {
+  if(ieee80211_sae_active)
+    return 0;
   return (ieee80211_encryption&0x0F) == IEEE80211_CIPHER_CCMP ? 2 : 1;
 }
 
@@ -329,6 +348,13 @@ static void compute_mic(const uint8_t *kck, uint8_t version,
                         const uint8_t *data, uint32_t length, uint8_t *out)
 {
   uint8_t digest[20];
+#ifdef WPA3
+  if(version == 0)
+  {
+    aes_cmac(out, kck, data, length);
+    return;
+  }
+#endif
   if(version == 2)
     hmac_sha1(kck, EAPOL_MICK_LENGTH, data, length, digest);
   else
@@ -352,9 +378,10 @@ static void reply(const struct eapol_frame *in, const uint8_t *kck,
                   uint8_t pairwise, uint8_t secure, const uint8_t *nonce,
                   const uint8_t *data, uint16_t length)
 {
-  struct eapol_frame out;
+  struct { struct eapol_frame f; uint8_t more[4]; } buffer;
+#define out buffer.f
 
-  memset(&out, 0, sizeof(out));
+  memset(&buffer, 0, sizeof(buffer));
   memcpy(out.llc, eapol_llc, LLC_LENGTH);
   out.protocol_version = EAPOL_VERSION;
   out.packet_type = EAPOL_TYPE_KEY;
@@ -370,10 +397,11 @@ static void reply(const struct eapol_frame *in, const uint8_t *kck,
     memcpy(out.key_frame.key_nonce, nonce, EAPOL_NONCE_LENGTH);
   out.key_frame.key_data_length[1] = length;
   if(length)
-    memcpy(out.key_frame.key_data, data, length); /* at most EAPOL_RSN_LENGTH */
+    memcpy((uint8_t *)&buffer + HEADER, data, length); /* at most 28 */
   compute_mic(kck, out.key_frame.key_info.key_desc_ver, &out.protocol_version,
               4 + BODY + length, out.key_frame.key_mic);
   rt2501_send((uint8_t *)&out, HEADER + length, ieee80211_assoc_mac, 1, 1);
+#undef out
 }
 
 /* the key data of `fr` in clear, or -1. WPA2 wraps it with AES, older with RC4 */
@@ -384,7 +412,7 @@ static int32_t decrypt_key_data(const struct eapol_frame *fr, uint8_t *out)
 
   if(length > KEY_DATA_MAX)
     return -1;
-  if(fr->key_frame.key_info.key_desc_ver == 2)
+  if(fr->key_frame.key_info.key_desc_ver != 1)
     return key_unwrap(ptk.s.kek, in, length, out) ? -1 : (int32_t)length - 8;
   struct rc4_context rc4;
   uint8_t key[32];
@@ -398,23 +426,44 @@ static int32_t decrypt_key_data(const struct eapol_frame *fr, uint8_t *out)
   return length;
 }
 
-/* WPA2 sends the group key as an element of the key data */
-static const uint8_t *find_gtk(const uint8_t *p, uint32_t n, uint32_t *length, uint8_t *index)
+/* WPA2 sends the group keys as elements of the key data */
+static const uint8_t *find_kde(const uint8_t *p, uint32_t n, uint8_t type, uint32_t *length)
 {
-  static const uint8_t gtk_oui[4] = { 0x00, 0x0f, 0xac, 0x01 };
-
   while(n >= 2 && p[1] && (uint32_t)p[1] + 2 <= n)
   {
-    if(p[0] == 0xdd && p[1] > 6 && !memcmp(p+2, gtk_oui, 4))
+    if(p[0] == 0xdd && p[1] > 4 && p[2] == 0x00 && p[3] == 0x0f && p[4] == 0xac && p[5] == type)
     {
-      *index = p[6] & 3;
-      *length = p[1] - 6;
-      return p + 8;
+      *length = p[1] - 4;
+      return p + 6;
     }
     n -= p[1] + 2;
     p += p[1] + 2;
   }
   return NULL;
+}
+
+/* the group key element: key index, a reserved byte, the key */
+static const uint8_t *find_gtk(const uint8_t *p, uint32_t n, uint32_t *length, uint8_t *index)
+{
+  const uint8_t *kde = find_kde(p, n, 1, length);
+
+  if(!kde || *length <= 2)
+    return NULL;
+  *index = kde[0] & 3;
+  *length -= 2;
+  return kde + 2;
+}
+
+static void install_igtk(uint32_t n)
+{
+#ifdef WPA3
+  uint32_t length;
+  const uint8_t *kde = find_kde(key_data, n, 9, &length);
+  if(ieee80211_sae_active && kde)
+    wpa3_install_igtk(kde, length);
+#else
+  (void)n;
+#endif
 }
 
 /* 0 if the key is unusable. Index 0 is the pairwise key's place in the chip. */
@@ -440,7 +489,8 @@ static void install_ptk(void)
   ptk = ptk_next;
   ptk_pending = 0;
   rt2501_set_key(0, ptk.s.tk, ptk.s.mick.tx, ptk.s.mick.rx,
-                 expected_version() == 2 ? RT2501_CIPHER_AES : RT2501_CIPHER_TKIP);
+                 (ieee80211_encryption&0x0F) == IEEE80211_CIPHER_CCMP ?
+                   RT2501_CIPHER_AES : RT2501_CIPHER_TKIP);
   memset(ptk_tsc, 0, EAPOL_TSC_LENGTH);
   ptk_tsc[0] = 1; /* the AP refuses packet number 0 */
 }
@@ -448,7 +498,7 @@ static void install_ptk(void)
 /* message 1: nothing proves who sent it, so it changes no key in use */
 static void eapol_input_msg1(struct eapol_frame *fr)
 {
-  uint8_t ie[sizeof(wpa_ie)];
+  uint8_t ie[sizeof(wpa_ie) + 4];
   uint8_t ptk_buffer[80];
   uint16_t ie_size;
 
@@ -470,6 +520,19 @@ static void eapol_input_msg1(struct eapol_frame *fr)
     memcpy(ie, wpa2_ie, ie_size);
     ie[7] = ieee80211_group_cipher;
     ie[13] = ieee80211_encryption&0x0F;
+#ifdef WPA3
+    if(ieee80211_sae_active)
+    {
+      ie[19] = WPA3_AKM_SAE;
+      ie[20] = 0x80; /* as in the association request */
+      if(ieee80211_sae_h2e)
+      {
+        ie[ie_size++] = 244;
+        ie[ie_size++] = 1;
+        ie[ie_size++] = 0x20;
+      }
+    }
+#endif
   }
   else
   {
@@ -491,6 +554,7 @@ static int eapol_input_msg3(struct eapol_frame *fr)
   const uint8_t *group = NULL;
   uint32_t group_length = 0;
   uint8_t index = 0;
+  int32_t n = 0;
   eapol_state_t state = eapol_state;
 
   if(state == EAPOL_S_MSG1)
@@ -506,7 +570,7 @@ static int eapol_input_msg3(struct eapol_frame *fr)
     union ptk previous = ptk;
     if(fresh)
       ptk = ptk_next;
-    int32_t n = decrypt_key_data(fr, key_data);
+    n = decrypt_key_data(fr, key_data);
     ptk = previous;
     if(n < 0)
       return 0;
@@ -530,7 +594,14 @@ static int eapol_input_msg3(struct eapol_frame *fr)
     eapol_state = wpa2 ? EAPOL_S_RUN : EAPOL_S_GROUP;
   }
   if(wpa2)
+  {
     install_gtk(group, group_length, index);
+    install_igtk(n);
+  }
+#ifdef WPA3
+  if(ieee80211_sae_active)
+    wpa3_connected();
+#endif
   ieee80211_state = IEEE80211_S_RUN;
   ieee80211_timeout = IEEE80211_RUN_TIMEOUT;
   return 1;
@@ -555,6 +626,8 @@ static int eapol_input_group_msg1(struct eapol_frame *fr)
     group = find_gtk(key_data, n, &group_length, &index);
   if(!install_gtk(group, group_length, index))
     return 0;
+  if(fr->key_frame.descriptor_type == EAPOL_DTYPE_WPA2KEY)
+    install_igtk(n);
   reply(fr, ptk.s.kck, 0, 1, NULL, NULL, 0);
   eapol_state = EAPOL_S_RUN;
   ieee80211_state = IEEE80211_S_RUN;
@@ -584,7 +657,7 @@ void eapol_input(uint8_t *frame, uint32_t length)
      fr->key_frame.descriptor_type != EAPOL_DTYPE_WPA2KEY)
     return;
   info = fr->key_frame.key_info;
-  if(info.key_desc_ver != 1 && info.key_desc_ver != 2)
+  if(info.key_desc_ver > 2 || (info.key_desc_ver == 0) != !!ieee80211_sae_active)
     return;
   if((ieee80211_encryption&0x0F) && info.key_desc_ver != expected_version())
     return;

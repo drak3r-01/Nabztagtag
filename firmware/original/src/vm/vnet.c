@@ -5,6 +5,9 @@
  * @date 2015/09/07
  * @brief VLISP Virtual Machine - Network functions
  */
+#ifdef WPA3
+#include "net/wpa3.h"
+#endif
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -123,6 +126,11 @@ void netScan(uint8_t *ssid)
 
 void netAuth(uint8_t *ssid,uint8_t *mac,uint8_t *bssid,int32_t chn,int32_t rate,int32_t authmode,int32_t encrypt,uint8_t *key)
 {
+#ifdef WPA3
+  /* WPA3 starts from the passphrase, which the setup page keeps in the
+   * configuration sector; the bytecode only hands us the WPA2 key */
+  ieee80211_sae_password((const uint8_t *)0x1F000 + 92);
+#endif
   rt2501_auth(ssid,mac,bssid,chn,rate,authmode,encrypt,key);
 }
 

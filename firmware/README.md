@@ -34,13 +34,13 @@ La garde lance le secours si l'application est incomplète ou abîmée, si on ti
 | Essai | Ce qu'il couvre | Ce qu'il ne couvre pas |
 |---|---|---|
 | `rescue/test.sh` | la pile réseau contre le TCP de Linux avec des trames perdues, 20 000 sessions de trames abîmées, la signature | la puce |
-| `test/run.sh` | le code Wi-Fi contre notre propre point d'accès sur PC : WPA, WPA2, modes mixtes, renouvellement de clé, trames rejouées, falsifiées ou abîmées | la puce radio, qui fait elle-même le chiffrement |
+| `test/run.sh` | le code Wi-Fi contre notre propre point d'accès sur PC : WPA, WPA2, modes mixtes, renouvellement de clé, trames rejouées, falsifiées ou abîmées, WPA3 (SAE, trames de gestion protégées) | la puce radio, qui fait elle-même le chiffrement |
 | `rescue/test_fallback.sh` | les vrais binaires garde et secours, du démarrage sur une application vide jusqu'au lancement de la nouvelle | **la radio et le Wi-Fi** (remplacés), la durée réelle, la vraie flash |
 
 Il manque au secours :
 
 - **Un essai du WPA2 sur la vraie radio** : l'échange de clés est testé, mais le chiffrement AES est fait par la puce Wi-Fi et rien ici ne la remplace.
-- **WPA3** : il demanderait environ 10 Ko (chiffre de Naboot), il en reste 4,6.
+- **WPA3** : environ 12 Ko de code, il en reste 4,6. Le secours exige donc une box en WPA2, ou en mode mixte WPA2/WPA3.
 - **Une page de réglage** : si le Wi-Fi ou l'adresse du serveur change, il ne peut pas l'apprendre.
 - **Un vrai aléa** pour l'échange WPA (il est prévisible, comme à l'origine).
 
