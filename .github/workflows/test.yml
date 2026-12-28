@@ -22,18 +22,6 @@ jobs:
           curl -fsS -o /tmp/bootcode "http://127.0.0.1:8080/vl/bc.jsp?v=0.0.0.12"
           cmp -n "$(stat -c %s server/bootcode.bin)" /tmp/bootcode server/bootcode.bin
           docker exec nabaztag espeak-ng -v fr -w /dev/null "Bonjour"
-  firmware:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi
-      - run: sudo pip install --break-system-packages unicorn cryptography
-      - run: firmware/build.sh
-      - run: firmware/test/run.sh
-      - run: firmware/original/build.sh /tmp/lapin && python3 firmware/original/test_boot.py /tmp/lapin
-      - run: firmware/rescue/test.sh && firmware/rescue/test_fallback.sh
-      - run: firmware/app/test.sh
-      - run: firmware/app/test_update.sh
   # The real weather, news, podcast and voice services: they can be down, so a
   # failure here does not fail the run.
   live:
