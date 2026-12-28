@@ -1,11 +1,19 @@
 #!/bin/sh
 # Builds the app's slot: Violet's firmware linked to run from external RAM,
 # packed, behind a stub that unpacks it. NOT something to flash: nothing built
-# here has run on a rabbit.   Usage: build.sh <output directory>
+# here has run on a rabbit.
+# Usage: build.sh <output directory> <server's public key, 32 raw bytes>
+# The app only runs programs signed with that key.
 set -eu
 cd "$(dirname "$0")"
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
+[ "$(wc -c <"$2")" = 32 ] || { echo "the server's public key must be 32 bytes" >&2; exit 1; }
+printf 'static const unsigned char program_pubkey[32] = {%s};\n' \
+	"$(od -An -v -tu1 "$2" | tr -s ' \n' ',' | sed 's/^,//; s/,$//')" >"$out/progkey.h"
+# TweetNaCl kicks the watchdog through this: verifying takes seconds
+printf '#define WDT_KICK() do { *(volatile unsigned char *)0xB7E00000 = 0xC3; *(volatile unsigned char *)0xB7E00000 = 0x3C; } while (0)\n' >"$out/wdt.h"
+here=$(pwd)
 # above the VM's memory (0xD0010000 + 800 KB, inc/vm/vmem.h)
 ram=0xD00E0000
 probs=0xD00DC000
@@ -21,7 +29,9 @@ grep -q "$ram" "$out/app.ld" && grep -q 0x10000030 "$out/app.ld" || { echo "link
 version=${VERSION:-$(date +%s)}
 sed "s/(itoa HARDWARE)::nil;;/(itoa HARDWARE)::\"\&fw=$version\"::nil;;/" ../original/boot/boot.0.0.0.13.mtl >"$out/boot.mtl"
 grep -q "&fw=$version" "$out/boot.mtl" || { echo "boot program not adapted" >&2; exit 1; }
-BOOT_MTL="$out/boot.mtl" LDSCRIPT="$out/app.ld" CFLAGS_EXTRA=-DNAB_APP ../original/build.sh "$out/program" >/dev/null
+sed -i 's/then strsub content 13 len;;/then strsub content 13 len+4+64;;/' "$out/boot.mtl"
+grep -q 'strsub content 13 len+4+64;;' "$out/boot.mtl" || { echo "boot program not adapted" >&2; exit 1; }
+BOOT_MTL="$out/boot.mtl" LDSCRIPT="$out/app.ld" CFLAGS_EXTRA="-DNAB_APP -I$here -I$out -include $out/wdt.h" LDFLAGS_EXTRA="-Wl,--gc-sections -Wl,-u,irq_handler -Wl,-u,swi_handler -Wl,-u,fiq_handler" SRC_EXTRA="$here/progsig.c $here/../rescue/tweetnacl/tweetnacl.c" ../original/build.sh "$out/program" >/dev/null
 
 # Violet's firmware update writes from address 0, over the guard and the rescue
 if arm-none-eabi-objdump -d "$out/program/Nab.elf" | grep -E '[[:space:]]bl?x?[[:space:]].*<(__)?flash_uc[_>]'; then

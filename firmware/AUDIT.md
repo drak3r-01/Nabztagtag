@@ -17,10 +17,12 @@ La garde et le secours ne sont écrits par aucun de ces chemins.
 
 - **Une coupure pendant le premier flash** depuis le firmware d'origine (réparable en JTAG seulement).
 - **Un défaut dans la garde ou le secours**, qui ne se mettent pas à jour.
-- **Un serveur malveillant** (ou quelqu'un du réseau qui se fait passer pour lui). Le programme qu'il envoie n'est pas signé et la machine virtuelle de Violet n'est pas sûre en mémoire : il peut prendre le contrôle du lapin, donc écrire n'importe où dans la flash. Le firmware d'origine a le même défaut (il offre même l'ordre de flash). **Non corrigé.**
+- **Une erreur dans la machine virtuelle de Violet**, qui ne protège pas la mémoire : un programme signé mais bogué, ou des données du réseau qu'il traite mal, pourraient écrire n'importe où. Seuls les programmes signés par la clé du serveur s'exécutent désormais (corrigé le 2026-12-28) : imiter le serveur ne suffit plus. Qui prend la clé privée sur le serveur garde ce pouvoir.
 
 ## Autres points ouverts
 
+- Un ancien programme signé peut être resservi par quelqu'un qui imite le serveur.
+- Le reste des échanges avec le serveur (messages, sons) n'est ni signé ni chiffré, comme à l'origine.
 - Le secours accepte une ancienne version signée : quelqu'un qui imite le serveur peut faire revenir à une application plus vieille. Se décide avant le premier flash.
 - Une application qui se bloque avant d'armer le chien de garde ne revient pas seule au secours : il faut brancher en tenant le bouton de tête.
 - Le secours tire l'aléa WPA2 d'un générateur prévisible. La valeur tirée circule en clair dans l'échange, la clé n'en dépend pas pour rester secrète.

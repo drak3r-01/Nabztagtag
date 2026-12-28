@@ -3,9 +3,11 @@ turned a few times: memory is set up as the linker says, the boot program runs,
 and the user stack stays inside its space. Peripherals are stubbed: hardware
 start-up functions return at once and registers read 0. It does not test any
 driver.  Usage: python3 test_boot.py <build directory>
-With a second argument, the output of ../app/build.sh next to a guard.bin, it
+With two more arguments, the output of ../app/build.sh next to a guard.bin and
+the private key (32 raw bytes) of the server it was built for, it
 starts from the guard instead: stub, unpacking, then the same checks, and the
-guard's crash counter must come back to 0."""
+guard's crash counter must come back to 0; and only programs that key signed
+pass."""
 import struct, subprocess, sys
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_UNMAPPED, UC_HOOK_MEM_WRITE, UcError
 from unicorn.arm_const import *
@@ -123,6 +125,32 @@ if app:
     assert (magic, crashes) == (0x48535243, 0), "FAIL: the crash counter is %d" % crashes
     print("ok: guard -> stub -> %d bytes unpacked in external RAM, crash counter cleared" % len(image))
 if app:
+    # only what the server's key signed may run
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    key = Ed25519PrivateKey.from_private_bytes(open(sys.argv[3], "rb").read())
+    def call(name, *args):
+        for reg, v in zip((UC_ARM_REG_R0, UC_ARM_REG_R1), args):
+            uc.reg_write(reg, v)
+        uc.reg_write(UC_ARM_REG_LR, 0)
+        uc.emu_start(sym[name] | 1, 0, timeout=120_000_000)
+        assert uc.reg_read(UC_ARM_REG_PC) == 0, "FAIL: %s did not return" % name
+        return uc.reg_read(UC_ARM_REG_R0)
+    def accepted(sent):
+        at = XRAM + 0xD8000            # outside the VM's memory
+        uc.mem_write(at, sent)
+        call("vmemPush", 1 + (call("vmemAllocString", at, len(sent)) << 1))
+        return call("program_check")
+    program = bytes(range(256)) * 60 + b"end"
+    sign = lambda m: m[8:] + b"Mind" + key.sign(m)
+    good = sign(b"NABPROG1" + program)
+    assert accepted(good) == 1, "FAIL: a signed program was refused"
+    flip = lambda i: good[:i] + bytes([good[i] ^ 1]) + good[i + 1:]
+    for what, bad in (("altered", flip(100)), ("forged", flip(len(good) - 1)), ("cut", good[:-1]),
+                      ("too short", good[:40]), ("untagged", program + b"Mind" + key.sign(program)),
+                      ("unsigned", program + b"Mind")):
+        assert accepted(bad) == 0, "FAIL: a program %s was accepted" % what
+    assert low[0] >= sym["__heap_end__"], "FAIL: verifying overflows the stack: %#x" % low[0]
+    print("ok: only programs signed by the server's key pass")
     # the server's "new firmware" order must lead to the rescue, not to the flash
     asked = []
     a = sym["reset_uc"] & ~1

@@ -29,12 +29,13 @@ La garde lance le secours si l'application est incomplète ou abîmée, si on ti
 
 ## L'application (`app/`)
 
-C'est le firmware de Violet avec toutes ses fonctions, plus WPA2 et WPA3. Il pèse 120 332 octets pour une place de 69 632 : il est donc stocké compressé (LZMA, 65 580 octets) et un petit chargeur le décompresse au démarrage dans la mémoire externe du lapin (`0xD00E0000`, au-dessus de la mémoire du programme Violet), d'où il s'exécute. La garde et le secours ne changent pas.
+C'est le firmware de Violet avec toutes ses fonctions, plus WPA2 et WPA3. Il pèse 125 172 octets pour une place de 69 632 : il est donc stocké compressé (LZMA, 68 548 octets) et un petit chargeur le décompresse au démarrage dans la mémoire externe du lapin (`0xD00E0000`, au-dessus de la mémoire du programme Violet), d'où il s'exécute. La garde et le secours ne changent pas.
 
 Ce qui diffère du firmware d'origine :
 
 - **La mise à jour de Violet est désactivée** : elle écrivait depuis le début de la flash, ce qui aurait effacé la garde et le secours. La construction échoue si quelque chose l'appelle encore. Un ordre « nouveau firmware » avec nos propres clés (`0x0E414231`, `0x05504454`), que le lapin d'origine ignore, redémarre désormais le lapin dans le secours, qui télécharge `/vl/fw/app.bin`, vérifie sa signature et l'installe ; ce que le serveur a envoyé avec l'ordre est ignoré. Si le serveur n'a pas le fichier, le lapin attend dans le secours jusqu'à ce qu'on le débranche.
 - Elle annonce sa version au serveur (`bc.jsp?…&fw=<version>`, la même que dans l'en-tête de la zone ; par défaut la date de construction). C'est ce qui distingue ce firmware d'un lapin d'origine.
+- **Elle n'exécute que les programmes signés** par la clé de ton serveur (Ed25519). La clé publique est donnée à la construction : `app/build.sh <dossier> <clé publique, 32 octets>`. Le serveur ajoute après le `Mind` de `bc.jsp` les 64 octets de la signature de `"NABPROG1"` suivi du programme ; le lapin d'origine les ignore. La clé privée reste sur ta machine de serveur, jamais dans le dépôt. Si elle est perdue, il faut envoyer une nouvelle application (mise à jour signée) construite avec la nouvelle clé publique ; si la signature ne passe pas, le lapin reste sur son programme de démarrage.
 - Après une minute en route et connecté au Wi-Fi, elle remet à zéro le compteur de la garde. Sinon, au quatrième démarrage, la garde lance le secours.
 
 `app/test.sh` vérifie le décompresseur, construit l'application et la démarre depuis la garde sur le processeur émulé. `app/test_update.sh` rejoue une mise à jour à distance avec les vrais binaires : redémarrage dans le secours, téléchargement, vérification, écriture, puis démarrage de la nouvelle application.

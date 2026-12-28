@@ -27,7 +27,7 @@ PY
 CFLAGS="--specs=nosys.specs -O1 -mthumb -mthumb-interwork -mcpu=arm7tdmi \
  -fdata-sections -ffunction-sections -fno-exceptions -fno-delete-null-pointer-checks -DWPA3 -Iinc -Isys/inc ${CFLAGS_EXTRA:-}"
 objs=
-for f in src/*.c src/*/*.c sys/src/*.c "$out/dumpbc.c" sys/asm/*.s; do
+for f in src/*.c src/*/*.c sys/src/*.c "$out/dumpbc.c" sys/asm/*.s ${SRC_EXTRA:-}; do
 	o="$out/$(basename "$f").o"
 	case $f in
 	*.s)	# Windows line endings break line continuations for GNU as
@@ -38,6 +38,6 @@ for f in src/*.c src/*/*.c sys/src/*.c "$out/dumpbc.c" sys/asm/*.s; do
 	objs="$objs $o"
 done
 arm-none-eabi-gcc --specs=nosys.specs -nostartfiles -mcpu=arm7tdmi -mthumb -mthumb-interwork \
-	-T "${LDSCRIPT:-sys/ml67q4051.ld}" -Wl,-Map,"$out/Nab.map" $objs -lc_nano -o "$out/Nab.elf"
+	-T "${LDSCRIPT:-sys/ml67q4051.ld}" ${LDFLAGS_EXTRA:-} -Wl,-Map,"$out/Nab.map" $objs -lc_nano -o "$out/Nab.elf"
 arm-none-eabi-objcopy -O binary "$out/Nab.elf" "$out/Nab.bin"
 echo "Nab.bin: $(wc -c <"$out/Nab.bin") of $((124 * 1024)) bytes"
