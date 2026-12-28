@@ -27,6 +27,9 @@
 #include "hal/uart.h"
 
 #include "usb/hcdmem.h"
+#ifdef NAB_APP
+#include "../../boot/slots.h"
+#endif
 #include "usb/hcd.h"
 #include "usb/usbh.h"
 #include "usb/usbctrl.h"
@@ -323,6 +326,11 @@ int main(void)
         rec_check();
       }
     } while(sysTimems()-t<50);
+#ifdef NAB_APP
+    /* a minute up and on the network: tell the guard this app works */
+    if (t>60000 && rt2501_state()==RT2501_S_CONNECTED)
+      ((volatile struct crashes*)RAM_CRASHES)->count=0;
+#endif
     counttimer=(counttimer+1)&3;
     if (!counttimer)
     {

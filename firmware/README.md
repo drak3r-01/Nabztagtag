@@ -1,6 +1,6 @@
 # Nouveau firmware du lapin (en cours)
 
-**Rien ici n'est à flasher.** La garde et le secours existent, essayés sur PC et sur un processeur ARM7 émulé, jamais sur un lapin. L'application n'existe pas encore.
+**Rien ici n'est à flasher.** La garde, le secours et l'application existent, essayés sur PC et sur un processeur ARM7 émulé, jamais sur un lapin.
 
 ## La puce
 
@@ -12,7 +12,7 @@ Oki ML67Q4051 (ARM7TDMI) : 128 Ko de flash, 16 Ko de RAM interne, plus une RAM e
 |---|---|---|---|
 | garde | 4 Ko | choisit quoi lancer (`boot/guard.c`) | jamais |
 | secours | 52 Ko | Wi-Fi, téléchargement, page de réglage, écriture de la flash | jamais |
-| application | 68 Ko | tout le reste, avec les pilotes du secours | oui |
+| application | 68 Ko | tout le reste, compressé | oui |
 | réglages | 4 Ko | comme le firmware d'origine | par le lapin |
 
 La garde lance le secours si l'application est incomplète ou abîmée, si on tient la tête au branchement, ou après trois démarrages sans que l'application se déclare en bonne santé.
@@ -26,6 +26,17 @@ La garde lance le secours si l'application est incomplète ou abîmée, si on ti
 | Coupure pendant le **premier** flash depuis le firmware d'origine | **lapin briqué**, réparable seulement en ouvrant le lapin (JTAG) | impossible à éviter : c'est Violet qui écrit |
 | Bug dans la garde ou le secours | peut briquer, ou retirer la possibilité de se réparer | ils doivent être essayés sur lapin avant tout |
 | Flash usée qui n'écrit plus | rien à faire | |
+
+## L'application (`app/`)
+
+C'est le firmware de Violet avec toutes ses fonctions, plus WPA2 et WPA3. Il pèse 120 332 octets pour une place de 69 632 : il est donc stocké compressé (LZMA, 65 580 octets) et un petit chargeur le décompresse au démarrage dans la mémoire externe du lapin (`0xD00E0000`, au-dessus de la mémoire du programme Violet), d'où il s'exécute. La garde et le secours ne changent pas.
+
+Ce qui diffère du firmware d'origine :
+
+- **La mise à jour de Violet est désactivée** : elle écrivait depuis le début de la flash, ce qui aurait effacé la garde et le secours. La construction échoue si quelque chose l'appelle encore. La mise à jour à distance signée reste à brancher sur le serveur.
+- Après une minute en route et connecté au Wi-Fi, elle remet à zéro le compteur de la garde. Sinon, au quatrième démarrage, la garde lance le secours.
+
+`app/test.sh` vérifie le décompresseur, construit l'application et la démarre depuis la garde sur le processeur émulé. **Non vérifié : que la puce du lapin exécute du code depuis sa mémoire externe**, et à quelle vitesse (le son et les moteurs en dépendent). C'est la première chose à essayer sur un vrai lapin.
 
 ## Le secours (`rescue/`)
 

@@ -499,8 +499,14 @@ void sysReboot()
 
 void sysFlash(uint8_t* firmware,int32_t len)
 {
+#ifdef NAB_APP
+  /* Violet's update writes from address 0: here that would erase the guard and
+     the rescue, and brick the rabbit. Updates are signed slots (rescue/). */
+  (void)firmware; (void)len;
+#else
   __disable_interrupt();
   flash_uc((uint8_t*)firmware,len,buffer_temp);
+#endif
 }
 
 const uint8_t inv8[128]=
