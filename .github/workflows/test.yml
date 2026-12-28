@@ -55,7 +55,7 @@ jobs:
         run: |
           size=$(docker image inspect nabaztag -f '{{.Size}}')
           echo "Image de production : $((size / 1000000)) Mo" | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$size" -lt 60000000
+          test "$size" -lt 25000000
       - if: failure()
         run: docker compose logs --tail 40
 
