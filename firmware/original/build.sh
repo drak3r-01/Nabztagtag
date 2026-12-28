@@ -9,7 +9,7 @@ out=${1:-$(mktemp -d)}
 mkdir -p "$out"
 
 # the boot program, embedded as a byte array
-PYTHONDONTWRITEBYTECODE=1 python3 ../../bytecode/compiler/mtl_comp.py boot/boot.0.0.0.13.mtl -o "$out/boot.bin"
+PYTHONDONTWRITEBYTECODE=1 python3 ../../bytecode/compiler/mtl_comp.py "${BOOT_MTL:-boot/boot.0.0.0.13.mtl}" -o "$out/boot.bin"
 python3 - "$out" <<'PY'
 import sys
 d = open(sys.argv[1] + "/boot.bin", "rb").read()

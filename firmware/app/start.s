@@ -7,7 +7,7 @@
 	.word	0x3142414E		@ struct slot_header (../boot/slots.h)
 	.word	0			@ length and CRC: ../rescue/mkslot.py
 	.word	0
-	.word	1
+	.word	VERSION
 	.word	start
 	.word	undef_handler
 	.word	swi_handler
