@@ -29,6 +29,10 @@
 #ifdef WPA3
 #include "net/wpa3.h"
 volatile uint32_t counter_timer;
+#ifdef WPA3
+const uint8_t host_noise[0x4000];
+uint16_t adc_noise(void) { return (uint16_t)rand(); }
+#endif
 #endif
 
 uint8_t rt2501_mac[IEEE80211_ADDR_LEN] = {0x00, 0x19, 0xdb, 0x01, 0x02, 0x03};

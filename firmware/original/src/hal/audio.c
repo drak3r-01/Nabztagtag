@@ -51,6 +51,12 @@ uint8_t get_adc_value(void)
   return (uint8_t)(get_hvalue(ADR2)>>2);
 }
 
+uint16_t adc_noise(void)
+{
+  get_adc_value();
+  return get_hvalue(ADR2);
+}
+
 /**
  * @brief Read a register from the VLSI chip, using SPI
  *

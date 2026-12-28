@@ -11,7 +11,7 @@ host() { # extra flags and sources
 		-I$O/inc -I$O/sys/inc test/wifi_host.c $O/src/net/*.c $O/src/usb/rt2501usb_buffer.c "$@"
 }
 host -o "$out/wifi_host"               # as the rescue is built
-host -DWPA3 $O/src/wpa3/*.c -o "$out/wifi_host3" # as the application is
+host -DWPA3 -DWPA3_NOISE_RAM=host_noise -include test/host_noise.h $O/src/wpa3/*.c -o "$out/wifi_host3" # as the application is
 # the real rt2501_tx owns the buffers it is given: our stub does not free them
 export PYTHONDONTWRITEBYTECODE=1 ASAN_OPTIONS=detect_leaks=0
 python3 test/test_wpa.py "$out/wifi_host"

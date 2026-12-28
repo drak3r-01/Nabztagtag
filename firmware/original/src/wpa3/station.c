@@ -10,6 +10,7 @@
 #include "common.h"
 
 #include "usb/rt2501usb.h"
+#include "hal/audio.h"
 #include "net/ieee80211.h"
 #include "net/eapol.h"
 #include "net/sae.h"
@@ -65,22 +66,38 @@ void wpa3_seen(const uint8_t *bssid, uint8_t flags)
   known[i].flags = flags | (known[i].flags & F_TRIED);
 }
 
-/* shortcut: the chip has no random generator. Timer, radio strength and rand()
- * are hashed together; an attacker who can guess them can attack the password
- * offline, as on WPA2. The randomness step of the roadmap replaces this. */
+/* External SRAM that nothing writes (between the VM's memory and the stub's
+ * scratch, app/build.sh): each chip powers up with a pattern of its own. */
+#ifndef WPA3_NOISE_RAM
+#define WPA3_NOISE_RAM ((const uint8_t *)0xD00D8000)
+#endif
+#define WPA3_NOISE_LEN 0x4000
+
+/* The chip has no random generator: SAE's secrets come from a hash of what
+ * someone outside the rabbit cannot know (that SRAM, the noise of the analogue
+ * converter) and of what changes (timer, radio strength).
+ * shortcut: its quality has not been measured; do so on a real rabbit. */
 static void random_bytes(uint8_t *out, uint32_t length, void *unused)
 {
   static uint8_t pool[SHA256_DIGEST];
+  static uint8_t seeded;
   (void)unused;
+  if(!seeded)
+  {
+    sha256(pool, WPA3_NOISE_RAM, WPA3_NOISE_LEN);
+    seeded = 1;
+  }
   while(length)
   {
-    struct { uint8_t pool[SHA256_DIGEST]; uint32_t time, rssi, soft; uint8_t mac[6], out; } mix;
+    struct { uint8_t pool[SHA256_DIGEST]; uint32_t time, rssi, soft; uint16_t noise[32]; uint8_t mac[6], out; } mix;
     uint32_t n = length < 16 ? length : 16;
     memset(&mix, 0, sizeof(mix));
     memcpy(mix.pool, pool, sizeof(pool));
     mix.time = counter_timer;
     mix.rssi = rt2501_rssi_average();
     mix.soft = rand();
+    for(uint32_t i = 0; i < 32; i++)
+      mix.noise[i] = adc_noise();
     memcpy(mix.mac, rt2501_mac, 6);
     sha256(pool, (uint8_t *)&mix, sizeof(mix));
     mix.out = 1; /* what leaves is not what is kept */

@@ -54,6 +54,8 @@
 /* Functions */
 /*************/
 uint8_t get_adc_value(void);
+/* one raw conversion, all ten bits: the low ones are noise */
+uint16_t adc_noise(void);
 
 void init_vlsi(void);
 void set_vlsi_volume(uint8_t volume);
