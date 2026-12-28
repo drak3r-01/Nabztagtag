@@ -25,3 +25,11 @@ for t in sae p256 sha256 cmac; do # the arithmetic, against the standards' own v
 done
 gcc -std=c11 -Wall -Wextra -Werror -O1 -fPIC -shared -I$O/inc $O/src/net/aes128.c -o "$out/libunwrap.so"
 python3 test/test_keywrap.py "$out/libunwrap.so"
+# the owner's signing tool: a signature that verifies, a key never overwritten
+python3 sign.py keygen "$out"
+printf 'NAB1 a slot' >"$out/slot"
+python3 sign.py sign "$out/update.key" "$out/slot" "$out/signed"
+python3 -c 'import sys; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey as K
+d = open(sys.argv[1] + "/signed", "rb").read(); K.from_public_bytes(open(sys.argv[1] + "/update.pub", "rb").read()).verify(d[-64:], d[:-64])' "$out"
+if python3 sign.py keygen "$out" 2>/dev/null; then echo "a key was overwritten" >&2; exit 1; fi
+echo "ok signing tool"

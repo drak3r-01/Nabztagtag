@@ -75,6 +75,8 @@ La clé publique qui accepte les mises à jour est donnée à la construction (`
 
 C, comme l'original : le code de Violet (environ 17 000 lignes, pilotes radio et USB compris) se compile avec GCC, et Rust n'a qu'un support de dernier rang pour ce vieux processeur.
 
+Construire, signer, installer et remettre en route : [FLASHER.md](FLASHER.md).
+
 ## Essayer
 
 ```sh
