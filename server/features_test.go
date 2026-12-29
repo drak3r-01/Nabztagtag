@@ -169,7 +169,7 @@ func TestLibraryNames(t *testing.T) {
 
 func TestRepeat(t *testing.T) {
 	at := func(h, m int) time.Time { return time.Date(2026, 12, 21, h, m, 0, 0, time.UTC) }
-	list := []Schedule{{Time: "09:00", Until: "10:00", Every: 30}}
+	list := []Schedule{{Time: "09:00", Until: "10:00", Every: 30}, {Time: "09:00", Off: true}}
 	for _, c := range []struct {
 		h, m   int
 		asleep bool

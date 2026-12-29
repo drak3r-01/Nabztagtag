@@ -31,7 +31,24 @@ func env(name, def string) string {
 	return def
 }
 
+// healthy is the container's health check: its image holds no other program.
+func healthy() bool {
+	_, port, _ := net.SplitHostPort(env("HTTP_LISTEN", ":80"))
+	res, err := (&http.Client{Timeout: 5 * time.Second}).Get("http://127.0.0.1:" + port + "/vl/locate.jsp")
+	if err != nil {
+		return false
+	}
+	res.Body.Close()
+	return res.StatusCode == http.StatusOK
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "health" {
+		if !healthy() {
+			os.Exit(1)
+		}
+		return
+	}
 	level := slog.LevelInfo
 	if os.Getenv("DEBUG") != "" {
 		level = slog.LevelDebug
@@ -46,6 +63,10 @@ func main() {
 	srv.password = os.Getenv("PASSWORD")
 	srv.address = os.Getenv("SERVER_ADDRESS")
 	srv.ttsServer, srv.asrServer = os.Getenv("TTS_SERVER"), os.Getenv("ASR_SERVER")
+
+	if dir := os.Getenv("WEB_DIR"); dir != "" {
+		srv.developSite(dir)
+	}
 
 	xmpp, err := net.Listen("tcp", env("XMPP_LISTEN", ":5222"))
 	if err != nil {

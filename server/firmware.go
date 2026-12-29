@@ -67,6 +67,7 @@ func (s *Server) handleKeepFirmware(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		err = keep(s.dir(firmwareFile), bytes.NewReader(file))
+		s.changed()
 	}
 	reply(w, err)
 }
@@ -108,7 +109,7 @@ func (s *Server) updateFirmware(mac string) error {
 	if err := x.push("urgent", time.Minute, block{blockUpdate, nil}); err != nil {
 		return err
 	}
-	s.note(mac, "Mise à jour vers le firmware %s demandée", version)
+	s.note(mac, "firmware", "Mise à jour vers le firmware %s demandée", version)
 	return nil
 }
 
@@ -134,5 +135,6 @@ func (s *Server) signProgram() error {
 	program := bootcode[len("amber")+8 : len(bootcode)-len("Mind")]
 	s.program = slices.Concat(bootcode, ed25519.Sign(key, slices.Concat([]byte("NABPROG1"), program)))
 	s.programKey = key.Public().(ed25519.PublicKey)
+	s.secret = seed
 	return nil
 }

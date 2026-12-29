@@ -41,6 +41,16 @@ func (s *Server) library() []string {
 	return names
 }
 
+func (s *Server) sizes() map[string]int64 {
+	out := map[string]int64{}
+	for _, name := range s.library() {
+		if info, err := os.Stat(filepath.Join(s.dir(libraryDir), name)); err == nil {
+			out[name] = info.Size()
+		}
+	}
+	return out
+}
+
 func (s *Server) libraryFile(name string) (string, error) {
 	if !reFile.MatchString(name) || len(name) > 150 || !utf8.ValidString(name) {
 		return "", fmt.Errorf("nom de fichier non accepté : %q (lettres, chiffres, espaces, .mp3 ou .wav)", name)

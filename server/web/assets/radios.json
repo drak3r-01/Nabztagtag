@@ -1,0 +1,8 @@
+[
+  {"name": "FIP", "url": "https://icecast.radiofrance.fr/fip-midfi.mp3"},
+  {"name": "France Inter", "url": "https://icecast.radiofrance.fr/franceinter-midfi.mp3"},
+  {"name": "franceinfo", "url": "https://icecast.radiofrance.fr/franceinfo-midfi.mp3"},
+  {"name": "France Culture", "url": "https://icecast.radiofrance.fr/franceculture-midfi.mp3"},
+  {"name": "France Musique", "url": "https://icecast.radiofrance.fr/francemusique-midfi.mp3"},
+  {"name": "Mouv'", "url": "https://icecast.radiofrance.fr/mouv-midfi.mp3"}
+]

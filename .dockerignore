@@ -1,2 +1,7 @@
 *
 !server
+!bytecode
+!firmware
+server/data
+**/__pycache__
+**/*.key

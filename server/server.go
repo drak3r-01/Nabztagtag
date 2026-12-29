@@ -32,6 +32,14 @@ type Schedule struct {
 	Every  int    `json:"every,omitempty"`  // minutes
 	Random bool   `json:"random,omitempty"` // at chance, about that often
 	Days   []int  `json:"days"`             // 0 is Sunday; empty is every day
+	Off    bool   `json:"off,omitempty"`    // kept, but not run
+	Action Action `json:"action"`
+}
+
+// Shortcut is a button of the page, one press away.
+type Shortcut struct {
+	Name   string `json:"name"`
+	Icon   string `json:"icon,omitempty"`
 	Action Action `json:"action"`
 }
 
@@ -68,6 +76,7 @@ type Rabbit struct {
 	Record      Action         `json:"record"`
 	Tags        map[string]Tag `json:"tags"`
 	Schedule    []Schedule     `json:"schedule"`
+	Shortcuts   []Shortcut     `json:"shortcuts"` // null until the owner changes them
 
 	State
 }
@@ -143,19 +152,33 @@ type Server struct {
 	programKey []byte               // the public key that checks it
 	booted     map[string]string    // firmware each rabbit gave when it started, until it connects
 	events     []Event
+	done       map[string]*Done // last thing each was asked
+	skies      map[string]*Sky
+	secret     []byte             // signs the pages' passes
+	guesses    map[string]guesses // wrong passwords, by address
+
+	pagesMu sync.Mutex // on its own: pages are told things with mu held
+	pages   map[chan string]struct{}
+}
+
+type Done struct {
+	At     time.Time `json:"at"`
+	Action Action    `json:"action"`
 }
 
 // Event is a line of the page's journal.
 type Event struct {
 	At   time.Time `json:"at"`
 	MAC  string    `json:"mac"`
+	Kind string    `json:"kind"` // on, off, click, ears, tag, voice, message, firmware, error
 	Text string    `json:"text"`
 }
 
 const maxEvents = 300
 
-func (s *Server) note(mac, format string, args ...any) {
-	e := Event{time.Now(), mac, fmt.Sprintf(format, args...)}
+func (s *Server) note(mac, kind, format string, args ...any) {
+	defer s.changed()
+	e := Event{time.Now(), mac, kind, fmt.Sprintf(format, args...)}
 	slog.Info(e.Text, "mac", mac)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -164,7 +187,8 @@ func (s *Server) note(mac, format string, args ...any) {
 
 func newServer(file string) (*Server, error) {
 	s := &Server{file: file, store: newStore(), rabbits: map[string]*Rabbit{}, sessions: map[string]*session{},
-		streams: map[string]*context.CancelFunc{}, records: map[string][]byte{}, lastTag: map[string]seenTag{}, playing: map[string]*playlist{}, mails: map[string]int{}, booted: map[string]string{}}
+		streams: map[string]*context.CancelFunc{}, records: map[string][]byte{}, lastTag: map[string]seenTag{}, playing: map[string]*playlist{}, mails: map[string]int{}, booted: map[string]string{},
+		done: map[string]*Done{}, skies: map[string]*Sky{}, guesses: map[string]guesses{}, pages: map[chan string]struct{}{}}
 	for _, dir := range []string{s.dir(libraryDir), s.dir(messagesDir)} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, err
@@ -189,6 +213,7 @@ func newServer(file string) (*Server, error) {
 // save is called with mu held. A new file replaces the old one whole, so that a
 // power cut never leaves half of it.
 func (s *Server) save() error {
+	defer s.changed()
 	raw, err := json.MarshalIndent(s.rabbits, "", "  ")
 	if err != nil {
 		return err
@@ -264,10 +289,10 @@ func (s *Server) register(x *session) {
 	firmware := s.rabbits[x.mac].Firmware
 	s.mu.Unlock()
 	if updated {
-		s.note(x.mac, "Démarré avec le firmware %s", firmware)
+		s.note(x.mac, "firmware", "Démarré avec le firmware %s", firmware)
 	}
 	if old != x {
-		s.note(x.mac, "Connecté")
+		s.note(x.mac, "on", "Connecté")
 		if old != nil {
 			old.conn.Close()
 		}
@@ -282,7 +307,7 @@ func (s *Server) unregister(x *session) {
 	}
 	s.mu.Unlock()
 	if gone {
-		s.note(x.mac, "Déconnecté")
+		s.note(x.mac, "off", "Déconnecté")
 	}
 }
 
@@ -380,6 +405,7 @@ func (s *Server) earsAt(mac string, left, right int) {
 }
 
 func (s *Server) stopStream(mac string) {
+	s.tell("show", Show{MAC: mac, Kind: "stop"})
 	s.mu.Lock()
 	delete(s.playing, mac)
 	s.mu.Unlock()
@@ -409,7 +435,19 @@ func (s *Server) say(mac, text string) error {
 	if r.Signature != "" {
 		lines = []string{"MU broadcast/sounds/" + r.Signature + ".mid", "MW"}
 	}
-	return s.play(mac, append(lines, "ST broadcast/res/"+s.store.add(wav, "audio/x-wav"))...)
+	err = s.play(mac, append(lines, "ST broadcast/res/"+s.store.add(wav, "audio/x-wav"))...)
+	if err == nil {
+		s.tell("show", Show{MAC: mac, Kind: "say", Text: text, MS: wavLength(wav)})
+	}
+	return err
+}
+
+func (s *Server) dance(mac string, body []byte) error {
+	err := s.play(mac, "CH broadcast/res/"+s.store.add(body, "application/octet-stream"))
+	if err == nil {
+		s.tell("show", Show{MAC: mac, Kind: "chor", Chor: body})
+	}
+	return err
 }
 
 // do runs an action. mac must be a rabbit already known.
@@ -422,7 +460,10 @@ func (s *Server) do(mac string, a Action) error {
 		return nil
 	}
 	slog.Info("action", "mac", mac, "type", a.Type)
-	s.change(mac, func(r *Rabbit) { put(&r.Stats, a.Type, r.Stats[a.Type]+1) })
+	s.change(mac, func(r *Rabbit) {
+		put(&r.Stats, a.Type, r.Stats[a.Type]+1)
+		s.done[mac] = &Done{time.Now(), a}
+	})
 	limit := time.Duration(a.Minutes) * time.Minute
 	switch a.Type {
 	case "say":
@@ -454,7 +495,7 @@ func (s *Server) do(mac string, a Action) error {
 		if err != nil {
 			return err
 		}
-		return s.play(mac, "CH broadcast/res/"+s.store.add(body, "application/octet-stream"))
+		return s.dance(mac, body)
 	case "jingle":
 		if a.Value == "" {
 			a.Value = pick(jingles())
@@ -462,9 +503,13 @@ func (s *Server) do(mac string, a Action) error {
 		if !slices.Contains(jingles(), a.Value) {
 			return errors.New("jingle inconnu")
 		}
-		return s.play(mac, "MU broadcast/sounds/"+a.Value+".mid", "MW")
+		err := s.play(mac, "MU broadcast/sounds/"+a.Value+".mid", "MW")
+		if err == nil {
+			s.tell("show", Show{MAC: mac, Kind: "jingle", Text: a.Value})
+		}
+		return err
 	case "dance":
-		return s.play(mac, "CH broadcast/res/"+s.store.add(randomDance(), "application/octet-stream"))
+		return s.dance(mac, randomDance())
 	case "sleep", "wake":
 		return s.setAsleep(mac, a.Type == "sleep")
 	case "toggle":
@@ -501,7 +546,7 @@ func (s *Server) recording(mac string) []byte {
 // try is do for events nobody waits an answer to.
 func (s *Server) try(mac string, a Action) {
 	if err := s.do(mac, a); err != nil {
-		s.note(mac, "Échec de l'action « %s » : %v", a.Type, err)
+		s.note(mac, "error", "Échec de l'action « %s » : %v", a.Type, err)
 	}
 }
 
@@ -510,7 +555,8 @@ func (s *Server) onClick(mac string, double bool) {
 	if !ok {
 		return
 	}
-	s.note(mac, "%s sur la tête", map[bool]string{false: "Clic", true: "Double clic"}[double])
+	s.note(mac, "click", "%s sur la tête", map[bool]string{false: "Clic", true: "Double clic"}[double])
+	s.tell("show", Show{MAC: mac, Kind: "click"})
 	s.mu.Lock()
 	playing := s.streams[mac] != nil
 	s.mu.Unlock()
@@ -536,7 +582,7 @@ func (s *Server) onClick(mac string, double bool) {
 // onEars: two "married" rabbits keep their ears alike.
 func (s *Server) onEars(mac string, left, right int) {
 	r, _ := s.rabbit(mac)
-	s.note(mac, "Oreilles bougées à la main : %d et %d", left, right)
+	s.note(mac, "ears", "Oreilles bougées à la main : %d et %d", left, right)
 	s.earsAt(mac, left, right)
 	if r.Partner != "" && r.Partner != mac {
 		s.moveEars(r.Partner, left, right)
@@ -557,7 +603,8 @@ func (s *Server) onTag(mac, tag string) {
 	if last.id == tag && time.Since(last.at) < 3*time.Second {
 		return // left on the nose, a tag is reported every second
 	}
-	s.note(mac, "Puce lue : %s", cmp.Or(known.Name, tag))
+	s.note(mac, "tag", "Puce lue : %s", cmp.Or(known.Name, tag))
+	s.tell("show", Show{MAC: mac, Kind: "tag", Text: tag})
 	go s.try(mac, known.Action)
 }
 
@@ -569,7 +616,7 @@ func (s *Server) onRecording(mac string, wav []byte) {
 	s.mu.Lock()
 	s.records[mac] = wav
 	s.mu.Unlock()
-	s.note(mac, "Voix enregistrée")
+	s.note(mac, "voice", "Voix enregistrée")
 	if r.Record.Type != "webhook" {
 		go s.try(mac, r.Record)
 		return
@@ -584,6 +631,8 @@ func (s *Server) onRecording(mac string, wav []byte) {
 		}
 	}()
 }
+
+var reIcon = regexp.MustCompile(`^[a-z0-9-]{0,30}$`)
 
 var reTime = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 
@@ -609,6 +658,14 @@ func (n *Rabbit) check() error {
 		}
 		if e.Every < 0 || e.Every > 1440 {
 			return errors.New("répétition invalide")
+		}
+	}
+	if len(n.Shortcuts) > 40 {
+		return errors.New("pas plus de 40 raccourcis")
+	}
+	for _, c := range n.Shortcuts {
+		if c.Name == "" || len(c.Name) > 60 || !reIcon.MatchString(c.Icon) {
+			return fmt.Errorf("raccourci invalide : %q", c.Name)
 		}
 	}
 	n.Sayings = slices.DeleteFunc(n.Sayings, func(t string) bool { return strings.TrimSpace(t) == "" })

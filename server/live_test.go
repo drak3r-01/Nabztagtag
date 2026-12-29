@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -40,37 +43,57 @@ func TestLive(t *testing.T) {
 		defer body.Close()
 		return http.StatusText(http.StatusOK) + " " + ctype, nil
 	})
-	if tts, asr := os.Getenv("TTS_SERVER"), os.Getenv("ASR_SERVER"); tts != "" && asr != "" {
-		// What one says, the other must understand.
-		say("voice", func() (string, error) {
-			var wav []byte
-			var err error
-			for range 60 { // the models are being downloaded
-				if wav, err = wyomingSpeak(tts, "Quelle est la météo aujourd'hui ?"); err == nil {
-					break
-				}
-				time.Sleep(3 * time.Second)
-			}
+	var radios []struct{ Name, URL string }
+	list, _ := os.ReadFile("web/assets/radios.json")
+	if err := json.Unmarshal(list, &radios); err != nil {
+		t.Fatal(err)
+	}
+	for _, radio := range radios {
+		say(radio.Name, func() (string, error) {
+			body, ctype, err := resource{url: radio.URL}.open(context.Background())
 			if err != nil {
 				return "", err
 			}
-			cmd := exec.Command("ffmpeg", "-loglevel", "error", "-i", "-", "-f", "s16le", "-ac", "1", "-ar", "8000", "-")
-			cmd.Stdin = strings.NewReader(string(wav))
-			pcm, err := cmd.Output()
-			if err != nil {
-				return "", err
+			defer body.Close()
+			if !strings.HasPrefix(ctype, "audio/mpeg") {
+				return "", errors.New(ctype)
 			}
-			var text string
-			for range 60 {
-				if text, err = wyomingListen(asr, pcm); err == nil {
-					break
-				}
-				time.Sleep(3 * time.Second)
-			}
-			if a, ok := understand(text, nil); err == nil && (!ok || a.Type != "weather") {
-				t.Errorf("%q was understood as %+v", text, a)
-			}
-			return text, err
+			return ctype, nil
 		})
+	}
+	if tts, asr := os.Getenv("TTS_SERVER"), os.Getenv("ASR_SERVER"); tts != "" && asr != "" {
+		// What one says, the other must understand; the voice is never twice the same.
+		for try := range 6 {
+			say("voice", func() (string, error) {
+				var wav []byte
+				var err error
+				for range 60 { // the models are being downloaded
+					if wav, err = wyomingSpeak(tts, "Quelle est la météo aujourd'hui ?"); err == nil {
+						break
+					}
+					time.Sleep(3 * time.Second)
+				}
+				if err != nil {
+					return "", err
+				}
+				cmd := exec.Command("ffmpeg", "-loglevel", "error", "-i", "-", "-f", "s16le", "-ac", "1", "-ar", "8000", "-")
+				cmd.Stdin = strings.NewReader(string(wav))
+				pcm, err := cmd.Output()
+				if err != nil {
+					return "", err
+				}
+				var text string
+				for range 60 {
+					if text, err = wyomingListen(asr, pcm); err == nil {
+						break
+					}
+					time.Sleep(3 * time.Second)
+				}
+				if a, ok := understand(text, nil); err == nil && (!ok || a.Type != "weather") {
+					err = fmt.Errorf("try %d was understood as %+v", try, a)
+				}
+				return text, err
+			})
+		}
 	}
 }
