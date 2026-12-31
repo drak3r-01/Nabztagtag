@@ -43,7 +43,7 @@ namespace board {
 
 // --- oreilles ---
 
-static std::atomic<int> way[2], forced[2];
+static std::atomic<int> way[2], forced[2], steps[2];
 static TwoWire* const bus[2] = {&Wire1, &Wire};
 static const int* const coils[2] = {pins::RIGHT_EAR, pins::LEFT_EAR};
 
@@ -57,6 +57,7 @@ static void stepMotors(void*) {
     if (!w && !on[i]) continue;
     on[i] = w;
     phase[i] = (phase[i] + (config.motorFlip[i] ? -w : w)) & 7;
+    steps[i] += w;
     for (int k = 0; k < 4; k++) digitalWrite(coils[i][k], w && PHASES[phase[i]] >> k & 1);  // au repos, plus de courant
   }
 }
@@ -70,6 +71,13 @@ int rawAngle(int side) {
 }
 
 void readEars(float angle[2]) {
+  if (!config.sensors) {  // sans capteur, on compte les pas ; on suppose les oreilles droites au branchement
+    for (int i = 0; i < 2; i++) {
+      double turns = steps[i] / (4096 / 1.5);
+      angle[i] = turns - floor(turns);
+    }
+    return;
+  }
   static uint32_t retry[2];
   static int misses[2];
   static float last[2] = {-1, -1};

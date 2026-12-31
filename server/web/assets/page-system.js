@@ -32,7 +32,7 @@ export function system(root) {
       line(status.locked, status.locked ? 'Ce site demande un mot de passe' : 'Ce site n’a pas de mot de passe', !status.locked && 'Toute personne sur votre réseau peut commander le lapin. Ajoutez PASSWORD dans le fichier .env.'),
       line(true, status.natural ? 'Voix naturelle installée' : 'Voix simple', !status.natural && 'Piper donne une vraie voix (voir le guide).'))
     const wait = r.online ? 'il le dira une fois au repos' : 'pas encore connu'
-    facts.replaceChildren(...[['Adresse MAC', store.mac.match(/../g).join(':')], ['Adresse IP', st.net_ip], ['Wi-Fi', st.wifi_ssid && ssid(st.wifi_ssid)], ['Sécurité', ['aucune', 'WEP 64', 'WEP 128', 'WPA'][st.wifi_crypt]], ['Serveur réglé', st.server_url], ['Programme', st.bytecode_revision], ['Firmware', s.firmware ? 'moderne, ' + version(s.firmware) : 'd’origine']]
+    facts.replaceChildren(...[['Adresse MAC', store.mac.match(/../g).join(':')], ['Adresse IP', st.net_ip], ['Wi-Fi', st.wifi_ssid && ssid(st.wifi_ssid)], ['Sécurité', ['aucune', 'WEP 64', 'WEP 128', 'WPA'][st.wifi_crypt]], ['Serveur réglé', st.server_url], ['Programme', st.bytecode_revision], ['Firmware', s.firmware ? 'moderne, ' + version(s.firmware) : st.firmware_name || 'd’origine']]
       .flatMap(([k, v]) => [el('dt', k), el('dd', v || wait)]))
     const upload = button(status.firmware ? 'Remplacer le fichier' : 'Déposer un firmware signé', 'upload', () => pick('.bin', async f => { if (await api('firmware', 'PUT', f, 'Firmware reçu')) load() }))
     const newer = s.firmware && status.firmware && +status.firmware > +s.firmware
@@ -41,6 +41,7 @@ export function system(root) {
       el('div.row', upload, el('button.btn', { type: 'button', class: newer ? 'main' : '', disabled: !r.online || !status.firmware, async onclick() {
         if (await ask('Mettre à jour le lapin ?', `Version ${version(status.firmware)}. Laissez-le branché : il redémarre, télécharge, vérifie la signature et revient après quelques minutes.`, 'Mettre à jour') && await api(path('/firmware'), 'POST', undefined, 'Demandé, le lapin redémarre')) load()
       } }, icon('refresh-cw'), 'Mettre à jour'))]
+      : st.model === 'luno' ? [el('p', 'Luno se met à jour sur sa propre page :'), el('a.btn', { href: 'http://luno.local', target: '_blank', rel: 'noopener' }, 'luno.local')]
       : [el('p', 'Ce lapin a son firmware d’origine. Tout ce site marche avec lui, et rien ici ne peut le modifier.'), el('p.soft', 'Un firmware moderne (WPA2, WPA3, mises à jour à distance) est en préparation. Il n’a encore tourné sur aucun vrai lapin : ne l’installez pas.')]),
       el('details', el('summary', 'Pour construire le firmware moderne'), el('p.soft', 'Il n’exécute que les programmes signés par ce serveur. Cette clé publique sert à le construire ; gardez une copie de program.key, dans le dossier de données du serveur.'),
         el('div.row', el('a.btn', { href: 'api/program.pub', download: 'program.pub' }, icon('key-round'), 'Clé publique'), !s.firmware && upload)))

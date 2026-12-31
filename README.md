@@ -34,6 +34,7 @@ Le dépôt :
 | `server/fauxlapin/` | un faux lapin pour développer sans le vrai |
 | `bytecode/` | le programme officiel de Violet, corrigé et amélioré, que le lapin télécharge à chaque démarrage |
 | `firmware/` | le nouveau firmware, en préparation |
+| [`luno/`](luno/README.md) | Luno, un lapin neuf à fabriquer soi-même autour d'un ESP32 : pièces 3D, câblage, programme, guide |
 | `docker/lapin/` | l'image qui construit le programme et le firmware |
 
 ## Démarrer en cinq minutes

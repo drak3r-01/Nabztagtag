@@ -58,7 +58,7 @@ static void page() {
   h += field("Adresse du serveur", "server", config.server, "placeholder='192.168.1.20:8080' maxlength=80");
   h += field("Mot de passe de cette page", "password", "", config.password.empty() ? "type=password required minlength=8 autocomplete=new-password" : "type=password minlength=8 autocomplete=new-password placeholder='inchangé'");
   h += "<small>Identifiant : luno</small></section><section><h2>Ce qui est monté</h2>";
-  h += box("Haut-parleur", "speaker", config.speaker) + box("Micro", "mic", config.mic) + box("Lecteur de puces NFC", "nfc", config.nfc) + box("Détecteur de présence", "radar", config.radar);
+  h += box("Haut-parleur", "speaker", config.speaker) + box("Micro", "mic", config.mic) + box("Lecteur de puces NFC", "nfc", config.nfc) + box("Détecteur de présence", "radar", config.radar) + box("Capteurs d'oreilles", "sensors", config.sensors);
   h += "<label>Yeux<select name=screens>";
   const char* EYES[] = {"deux lumières, sans écran", "un écran large (ST7789, 1,9 pouce)", "deux écrans ronds (GC9A01, 1,28 pouce)"};
   for (int i = 0; i < 3; i++) h += "<option value=" + std::to_string(i) + (config.screens == i ? " selected>" : ">") + EYES[i];
@@ -72,7 +72,7 @@ static void page() {
   h += "</section><button>Enregistrer et redémarrer</button></form><section><h2>Oreilles</h2>";
   for (int i : {1, 0}) {
     int raw = board::rawAngle(i);
-    h += string("<p>") + (i ? "Gauche" : "Droite") + " : " + (raw < 0 ? "capteur ou aimant absent" : config.zero[i] < 0 ? "à étalonner" : "position " + std::to_string(b.ears.position(i))) + (b.ears.stuck(i) ? ", bloquée" : "") + "</p>";
+    h += string("<p>") + (i ? "Gauche" : "Droite") + " : " + (!config.sensors ? "sans capteur, à mettre droite avant de brancher" : raw < 0 ? "capteur ou aimant absent" : config.zero[i] < 0 ? "à étalonner" : "position " + std::to_string(b.ears.position(i))) + (b.ears.stuck(i) ? ", bloquée" : "") + "</p>";
   }
   h += "<p><small>Mettez les deux oreilles bien droites vers le haut, puis étalonnez. Si une oreille part ensuite vers l'arrière au lieu de l'avant, inversez-la et étalonnez de nouveau.</small></p>"
        "<form method=post action=/ears><button name=do value=zero>Étalonner</button><button class=soft name=do value=flipL>Inverser la gauche</button><button class=soft name=do value=flipR>Inverser la droite</button></form></section>"
@@ -100,7 +100,7 @@ static void save() {
   config.server = config.server.substr(0, config.server.find('/'));
   if (!password.empty()) config.password = password;
   if (!text("name").empty()) config.name = text("name");
-  config.speaker = web.hasArg("speaker"), config.mic = web.hasArg("mic"), config.nfc = web.hasArg("nfc"), config.radar = web.hasArg("radar");
+  config.speaker = web.hasArg("speaker"), config.mic = web.hasArg("mic"), config.nfc = web.hasArg("nfc"), config.radar = web.hasArg("radar"), config.sensors = web.hasArg("sensors");
   config.screens = constrain(number(text("screens")), 0, 2);
   config.volume = constrain(number(text("volume"), 60), 0, 100), config.light = constrain(number(text("light"), 40), 5, 100);
   if (text("eyes").size() == 7) config.eyes = strtoul(text("eyes").c_str() + 1, nullptr, 16);

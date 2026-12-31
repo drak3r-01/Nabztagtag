@@ -1,0 +1,261 @@
+# Luno, un lapin à imprimer et à programmer
+
+![Luno](images/luno.jpg)
+
+Luno est un lapin connecté **original** : sa forme, son nom, ses sons et ses lumières sont à lui. Il fait ce que faisait le lapin de 2006 (parler, écouter, danser, montrer la météo, lire des badges) avec un ESP32-S3, des pièces imprimées et le serveur de ce dépôt.
+
+> **Ce qui est vérifié, et ce qui ne l'est pas.** Aucun Luno n'a encore été construit.
+>
+> | Vérifié | Comment |
+> |---|---|
+> | Le cœur du programme | Essayé avec le vrai serveur sur un Luno émulé : 15 scénarios, de la connexion à la coupure du serveur |
+> | La partie ESP32 | Elle se compile sans erreur. Elle n'a jamais tourné sur une carte |
+> | Les pièces 3D | Calculées : fermées, sans paroi trop fine, elles s'emboîtent sans se toucher, la coque descend, les oreilles font le tour. Jamais imprimées |
+> | Le câblage | Comparé automatiquement au programme. Les tensions et les broches viennent des fiches techniques. Jamais branché |
+>
+> Attends-toi donc à quelques retouches. Achète et essaie dans l'ordre du guide : chaque étape vérifie la suivante avant que tu aies tout collé.
+
+## Ce qu'il y a dans le dossier
+
+| | |
+|---|---|
+| [`3d/stl/`](3d/stl) | les pièces, déjà posées comme il faut sur le plateau |
+| [`3d/luno.py`](3d/luno.py) | le dessin, pour changer une cote et tout recalculer |
+| [`cablage/schema.svg`](cablage/schema.svg) | le schéma de câblage (aussi en PDF, PNG, et en tableau dans `branchements.csv`) |
+| [`MATERIEL.md`](MATERIEL.md) | la liste de tout ce qu'il faut acheter |
+| [`firmware/`](firmware) | le code source |
+| [`simulation/`](simulation) | le lapin animé en 3D |
+
+## 1. Choisir ses modules
+
+Seuls l'ESP32, les deux moteurs, la touche et les lumières sont obligatoires. Le reste s'ajoute quand tu veux : tu montes le module, puis tu le coches sur la page de Luno.
+
+| Module | Ce qu'il apporte | Sans lui |
+|---|---|---|
+| Deux écrans ronds | des yeux animés, qui regardent, clignent et sourient | deux lumières derrière des yeux translucides |
+| Un écran large | les deux mêmes yeux sur un seul écran, un seul montage | |
+| Ampli et haut-parleur | voix, musique, radio, sons | il répond avec ses yeux, ses oreilles et ses lumières |
+| Micro | tu gardes la main sur sa tête et tu lui parles | un appui long ne fait rien |
+| Lecteur de badges | un badge posé sur sa tête lance une action | |
+| Radar de présence | il te salue quand tu reviens après 20 minutes d'absence | |
+| Capteurs d'oreilles | il sent qu'on tourne ses oreilles et sait toujours où elles sont | il compte ses pas ; mets ses oreilles droites avant de le brancher |
+
+Les trois visages (deux écrans, un écran, sans écran) ont les mêmes vis : tu peux en changer plus tard.
+
+## 2. Mesurer, puis imprimer
+
+1. Mesure tes composants au pied à coulisse et compare avec le haut de [`3d/luno.py`](3d/luno.py), partie « À MESURER ». Les cartes d'un même nom changent d'un vendeur à l'autre. Si une cote diffère de plus de 0,3 mm, corrige-la puis relance :
+   ```sh
+   pip install manifold3d numpy
+   python3 luno.py        # refait les STL et dit si quelque chose se touche
+   ```
+2. Imprime **d'abord `cale-essai`** (moins de 30 minutes). Ses quatre trous essaient l'axe d'oreille, l'axe du moteur, l'aimant et une vis M3. L'axe doit tourner librement, l'aimant entrer à la main en forçant un peu. Trop serré ou trop lâche : change `FIT` et `SLIDE`.
+3. Imprime le reste. Couche de 0,2 mm, 3 parois, remplissage 15 %. Buse de 0,4 mm.
+
+| Fichier | Nombre | Couleur | Supports |
+|---|---|---|---|
+| `coque` | 1 | corps | oui, dedans et sous la niche du visage |
+| `socle` | 1 | corps | non |
+| `anneau-lumineux` | 1 | translucide ou blanc | non |
+| `chassis`, `plateau-capteurs`, `support-ventre` | 1 de chaque | au choix | non |
+| `oreille` | 2 | corps | non |
+| `coeur-oreille`, `pastille-oreille` | 2 de chaque | accent | non |
+| `axe-oreille`, `clip-axe`, `roue-oreille`, `roue-moteur` | 2 de chaque | au choix | non |
+| `queue` | 1 | accent | un peu |
+| `nez` | 1 | translucide ou blanc | non |
+| `visage-deux-ecrans` **ou** `visage-un-ecran` **ou** `visage-simple` | 1 | noir | non |
+| `oeil-simple`, avec `visage-simple` seulement | 2 | translucide ou blanc | non |
+
+Le PLA suffit pour ce qui se voit. Préfère le PETG pour le châssis et les roues, plus près des moteurs qui chauffent. Un corps clair laisse mieux passer la lumière du ventre. Imprime les axes et les roues en couches de 0,12 mm si tu peux.
+
+## 3. Installer le programme
+
+Fais-le **avant de câbler**, avec la carte seule.
+
+1. Il te faut un ordinateur avec Chrome ou Edge, et un câble USB-C qui transporte les données.
+2. Branche la prise marquée « USB » ou « UART » de la carte.
+3. Ouvre [l'outil d'Espressif](https://espressif.github.io/esptool-js/), clique sur *Connect* et choisis la carte. Si elle n'apparaît pas : garde *BOOT* appuyé, appuie une fois sur *RESET*, relâche *BOOT*.
+4. Choisis le fichier `luno-premiere-installation.bin`, mets l'adresse **0x0**, puis *Program*.
+5. Appuie sur *RESET*.
+
+Avec un terminal, c'est la même chose :
+
+```sh
+pip install esptool
+esptool --chip esp32s3 write-flash 0x0 luno-premiere-installation.bin
+```
+
+Pour construire toi-même le programme : ouvre `firmware/` dans VS Code avec l'extension PlatformIO, puis *Upload*. À chaque changement du dépôt, GitHub le construit aussi et range les deux fichiers dans l'onglet *Actions*, « luno », sous *Artifacts*.
+
+## 4. Premiers réglages
+
+1. Luno ouvre un réseau Wi-Fi nommé **Luno**, mot de passe **lapin-luno**. Connecte-toi avec ton téléphone.
+2. La page de réglage s'ouvre. Sinon, va sur `http://192.168.4.1`.
+3. Remplis le nom et le mot de passe de ton Wi-Fi (2,4 GHz), l'adresse du serveur et un mot de passe pour cette page. L'adresse du serveur est celle du site de ton lapin, sans `http://`, par exemple `192.168.1.20:8080`. Laisse les modules décochés pour l'instant.
+4. Il redémarre. Sa page est maintenant sur `http://luno.local`, identifiant `luno`.
+5. Il apparaît sur le site du serveur, à côté de ton autre lapin s'il est branché.
+
+Le serveur est celui de ce dépôt, sans rien y changer. Le port **5222** doit aussi être ouvert vers ta machine. Voir le [guide du serveur](../README.md).
+
+## 5. Câbler sur la table, un module à la fois
+
+![Le schéma de câblage](cablage/schema.png)
+
+**Trois règles avant tout :**
+
+- **Une seule alimentation à la fois.** Débranche la prise de Luno avant de brancher l'USB de l'ESP32 à un ordinateur, et l'inverse. [Espressif le demande](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
+- Avant le premier branchement, **mesure au multimètre** qu'il n'y a pas de contact entre 5 V et GND, ni entre 3V3 et GND. Mesure ensuite le 5 V, sans l'ESP32 dessus.
+- Débranche tout avant de changer un fil.
+
+Dans cet ordre, en essayant à chaque fois :
+
+1. **L'alimentation** : prise USB-C, condensateur (la patte marquée − au GND), broches 5V et GND de l'ESP32. Il démarre et rejoint le Wi-Fi.
+2. **Les lumières** : le 74AHCT125, la résistance, puis le ruban coupé en morceaux : 1 pour le nez, 3 pour le ventre, 12 pour l'anneau, 2 pour les yeux si tu n'as pas d'écran. Suis les flèches du ruban. L'anneau respire en violet quand le serveur répond ; il tourne en bleu tant qu'il le cherche.
+3. **La touche** : pose un doigt, il fait un bruit ou remue.
+4. **Les moteurs**, sans rien dessus. Les prises des moteurs entrent dans leur carte dans un seul sens.
+5. **Les capteurs d'oreilles**. Chacun a son propre bus, car ils ont la même adresse. Relie leur broche DIR au GND.
+6. **Le haut-parleur**, puis coche-le. Laisse libres les broches SD et GAIN de l'ampli.
+7. **Le micro**, puis coche-le. Sa broche L/R va au GND.
+8. **Les écrans**, puis choisis-les dans la liste. Les deux écrans partagent tous leurs fils sauf CS. Soude les fils directement sur l'écran : une rangée de broches droites ne tient pas derrière le visage.
+9. **Le lecteur de badges** : [interrupteur 1 sur ON, 2 sur OFF](https://shillehtek.com/blogs/shillehtek-product-manuals/pn532-nfc-rfid-reader-writer-module-v3-manual), puis coche-le.
+10. **Le radar**, puis coche-le. Il se nourrit de [5 V, sa sortie est en 3,3 V](https://www.sudo.is/docs/esphome/components/ld2410/HLK-LD2410C_manual_v1.00.pdf).
+
+### Ce que tout cela consomme
+
+| | Au plus, à peu près |
+|---|---|
+| Deux moteurs en marche | 480 mA |
+| Lumières (limitées par le programme) | 450 mA |
+| Ampli, au plus fort | 800 mA |
+| ESP32, écrans, micro, capteurs, lecteur | 600 mA |
+| Radar | 80 mA |
+| **Total** | **2,4 A**, d'où le chargeur de 3 A |
+
+Prends du fil de 0,3 mm² pour le 5 V et le GND. Le 3V3 vient du régulateur de l'ESP32 : n'y branche rien d'autre que ce que montre le schéma.
+
+## 6. Monter le corps
+
+![Vue éclatée](images/eclate.jpg)
+
+La [simulation](simulation) montre chaque pièce à sa place : mets-la sur « Démonté » et touche une pièce pour lire son nom.
+
+**Les axes d'oreilles**
+1. Colle l'aimant au bout de l'axe, au ras. Vérifie avant de coller que le capteur le voit : la page de Luno le dit.
+2. Passe le joint torique dans la gorge de la roue d'oreille, puis enfile la roue sur l'axe, le moyeu fendu vers l'extérieur. Elle doit tourner en forçant un peu : c'est l'embrayage. Elle glisse trop : mets un joint plus serré ou deux tours de ruban sous le joint.
+3. Enfile l'axe par l'extérieur du châssis, puis pousse le clip dans sa rainure, à l'intérieur.
+
+**Le châssis**
+
+4. Glisse les moteurs par l'avant, leur axe vers l'extérieur. Quatre vis M3 × 10 et quatre écrous. Pousse la roue de 30 dents sur l'axe. Les deux roues doivent tourner sans point dur.
+5. Attache les cartes des moteurs sur les flancs avec des colliers, l'ESP32 à l'arrière, prises vers le bas, et la petite carte d'alimentation à côté.
+6. Visse le plateau des capteurs dessus, capteurs vers le bas entre les deux axes. Il doit rester environ 1 mm entre l'aimant et la puce, sans se toucher. Colle le lecteur de badges sur le plateau, à la mousse.
+
+**Le socle**
+
+7. Colle le haut-parleur dans sa cuvette, la membrane vers le bas, et la prise USB-C dans son logement.
+8. Colle les 12 lumières autour de la petite paroi, vers l'extérieur. Pars de la prise, passe par son côté gauche, puis devant, puis son côté droit, et arrête-toi à l'ouverture de l'ESP32.
+9. Pose l'anneau. Visse le châssis (4 vis M3 × 10 fraisées, par dessous), puis le support du ventre (2 vis M3 × 16) avec ses trois lumières en haut, l'ampli et le radar derrière.
+
+**La coque**
+
+10. Pousse le nez dans le visage par derrière, une goutte de colle, sa lumière derrière lui. Fais de même pour les yeux sans écran.
+11. Pose les écrans et le micro dans leurs creux. Le petit trou du micro doit tomber en face du trou du visage.
+12. Visse le visage par l'intérieur de la coque : 4 vis M2,5 × 5.
+13. Colle la touche à plat contre le sommet, à l'intérieur. Aucun vide entre elle et le plastique.
+14. Visse la queue par l'intérieur.
+
+**Fermer**
+
+15. Branche les connecteurs entre la coque et le mécanisme. Laisse 15 cm de mou.
+16. Descends la coque bien droit, sans pincer un fil. Quatre vis M3 × 20 par dessous.
+17. Emboîte chaque oreille dans le six-pans de son axe et serre la vis M3 × 30, sans forcer. **Ne colle le cœur et le cache-vis qu'après l'étalonnage.**
+
+![Tout à l'intérieur](images/dedans.jpg)
+
+## 7. Étalonner les oreilles
+
+1. Mets les deux oreilles bien droites, à la main.
+2. Sur `http://luno.local`, touche *Étalonner*. Chaque oreille avance un peu.
+3. Depuis le site du serveur, envoie une oreille en position 5 : elle doit pointer **devant**. Si elle va derrière, touche *Inverser* pour ce côté, remets les oreilles droites et étalonne de nouveau.
+4. C'est bon ? Colle les cœurs et les cache-vis.
+
+## 8. Vivre avec Luno
+
+| Geste | Effet |
+|---|---|
+| Un ou deux petits appuis sur la tête | ce que tu as choisi sur le site |
+| Garder la main sur la tête | il écoute, 8 secondes au plus, et répond quand tu lâches |
+| Tourner une oreille | le serveur le sait, et peut faire bouger celle d'un lapin ami |
+| Poser un badge sur la tête | l'action choisie pour ce badge |
+| Garder la main sur la tête **en le branchant**, 10 secondes | il oublie le Wi-Fi et le mot de passe de sa page |
+
+| Lumière du socle | Sens |
+|---|---|
+| Violet, qui respire | tout va bien (la couleur se change sur le site) |
+| Orange, qui tourne | il attend ses réglages |
+| Bleu, qui tourne | il cherche le Wi-Fi ou le serveur |
+| Violet, qui tourne | il réfléchit |
+| Rouge, fixe | il écoute |
+
+**Mettre à jour** : sur sa page, *Mise à jour*, avec `luno-mise-a-jour.bin`. S'il n'arrive pas à redémarrer, il revient tout seul à la version d'avant.
+
+**Sécurité.** Sa page demande un mot de passe, mais circule sans chiffrement, comme tout ce qu'il échange avec le serveur. Garde-le sur ton réseau, sans l'ouvrir sur Internet. Ne le laisse pas branché sans surveillance les premiers jours, et touche les moteurs et les cartes après une heure : tièdes, c'est normal, brûlants, non.
+
+## 9. Si quelque chose ne va pas
+
+| Ce que tu vois | Regarde |
+|---|---|
+| Rien ne s'allume | le 5 V au multimètre. La prise USB-C a-t-elle ses deux résistances de 5,1 kΩ ? Essaie un câble USB-A vers USB-C |
+| Il redémarre quand il parle ou bouge | chargeur trop faible, fils du 5 V trop fins, condensateur absent |
+| La première lumière va, pas les autres | le sens des flèches, et le GND de chaque morceau |
+| Lumières qui clignotent au hasard | un GND non relié, ou un 74**HC**125 au lieu d'un 74**AHCT**125 |
+| « Capteur ou aimant absent » | SDA et SCL inversés, aimant axial au lieu de diamétral, plus de 3 mm d'écart |
+| Un moteur vibre sans tourner | l'ordre des fils IN1 à IN4 |
+| L'oreille bouge, puis s'arrête | l'embrayage glisse : serre le joint. Ou une roue a un point dur |
+| Écran noir ou blanc | CS ou DC mal relié, mauvais choix dans la liste « Yeux » |
+| Il n'entend rien | L/R au GND, 3,3 V et pas 5 V, trou du micro bouché |
+| La tête ne répond pas | un vide entre la touche et la coque. La touche se règle au branchement : ne mets pas la main dessus à ce moment |
+| Badge non lu | les interrupteurs du lecteur, et l'épaisseur au-dessus de lui (2 à 7 cm au plus selon le badge) |
+| Il cherche le serveur sans fin | l'adresse **avec son port**, et le port 5222 |
+
+## 10. Lui ajouter des choses
+
+Restent libres : le bus de gauche (GPIO 1 et 2), qui accepte d'autres modules I²C, et les GPIO 43 et 44 si tu n'utilises pas la prise « UART ». Des idées, **pas encore programmées** :
+
+| Module | Pour faire | Branchement |
+|---|---|---|
+| AHT20 (température, humidité) | « il fait 19 degrés dans le salon » | bus de gauche |
+| BH1750 (lumière) | baisser ses lumières quand la pièce est sombre | bus de gauche |
+| VL53L0X (distance) | réagir à une main qui s'approche | bus de gauche |
+| SGP40 (air) | prévenir quand il faut aérer | bus de gauche |
+| Batterie externe USB | l'emporter dans une autre pièce | sur sa prise, sans rien changer |
+
+Pour en ajouter un : la lecture va dans `firmware/src/board.cpp`, la case à cocher dans `config.h`, `config.cpp` et `portal.cpp`, et ce qu'il en fait dans `firmware/lib/luno/brain.cpp`. Un essai s'écrit dans `firmware/test/test.cpp`.
+
+## 11. Pour bidouiller
+
+| Dossier | Rôle |
+|---|---|
+| `firmware/lib/luno/` | tout ce qui ne dépend pas de la carte : protocole, danses, sons, yeux, lumières, humeurs. Tourne aussi sur PC |
+| `firmware/src/` | ce qui touche au matériel : broches, moteurs, écrans, son, page de réglage |
+| `firmware/test/` | les essais, et un Luno émulé qui parle au vrai serveur |
+
+```sh
+cd luno/firmware/test
+make test sim && ./test ../../../server essai.mp3
+(cd ../../../server && go build -o /tmp/terrier .) && python3 essai.py /tmp/terrier ./sim
+python3 ../../cablage/cablage.py            # redessine le schéma et le compare au programme
+cd ../../simulation && python3 -m http.server   # puis http://localhost:8000
+```
+
+Tu changes une broche ? Change `firmware/src/pins.h` **et** `cablage/cablage.py` : le second refuse de passer s'ils ne disent pas la même chose. Tu changes une pièce ? `luno.py`, puis `scene.py` pour la simulation.
+
+### Pourquoi l'ESP32-S3
+
+Il a le Wi-Fi, deux cœurs, de quoi garder du son en mémoire et assez de broches pour tous les modules. L'ESP32-P4 est plus puissant, mais n'a pas de Wi-Fi à lui : il lui faut une deuxième puce, pour rien ici.
+
+### Ce qui vient du lapin d'origine
+
+Le protocole et le format des danses sont ceux du lapin de 2006, relus dans les [sources publiées par Violet sous licence MIT](../bytecode). Le programme de Luno est réécrit en C++ : l'original tourne sur une machine virtuelle faite pour une autre puce. Le lecteur MP3 est [minimp3](https://github.com/lieff/minimp3) (CC0). Les écrans et les lumières passent par les bibliothèques d'Adafruit (MIT, BSD, et LGPL pour NeoPixel).
+
+Luno n'est lié ni à Violet, ni à Aldebaran, ni à la marque Nabaztag.

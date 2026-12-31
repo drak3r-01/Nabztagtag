@@ -7,7 +7,7 @@ Config config;
 template <class F>
 static void each(Config& c, F f) {
   f("wifi", c.wifi), f("wifipass", c.wifiPassword), f("server", c.server), f("password", c.password), f("name", c.name);
-  f("speaker", c.speaker), f("mic", c.mic), f("nfc", c.nfc), f("radar", c.radar);
+  f("speaker", c.speaker), f("mic", c.mic), f("nfc", c.nfc), f("radar", c.radar), f("sensors", c.sensors);
   f("screens", c.screens), f("volume", c.volume), f("light", c.light), f("eyes", c.eyes);
   f("motorR", c.motorFlip[0]), f("motorL", c.motorFlip[1]), f("senseR", c.sensorFlip[0]), f("senseL", c.sensorFlip[1]);
   f("zeroR", c.zero[0]), f("zeroL", c.zero[1]);

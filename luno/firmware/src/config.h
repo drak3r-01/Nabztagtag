@@ -4,7 +4,7 @@
 
 struct Config {
   std::string wifi, wifiPassword, server, password, name = "Luno";
-  bool speaker = true, mic = false, nfc = false, radar = false;
+  bool speaker = true, mic = false, nfc = false, radar = false, sensors = true;
   int screens = 0;  // 0 aucun, 1 un écran large, 2 deux écrans ronds
   int volume = 60, light = 40;
   uint32_t eyes = 0x78EBD7;
