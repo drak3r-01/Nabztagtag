@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Luno en 3D</title>
+<meta name="claude:search" content="Simulation 3D animée de Luno, un petit lapin connecté original à imprimer en 3D autour d'un ESP32. On le fait écouter, parler, danser ou dormir, on ajoute ou retire ses modules (écrans, micro, haut-parleur, badges, radar), on change ses couleurs et on le démonte pièce par pièce. Un lapin blanc au visage noir sur un fond corail ; aussi : visualiseur 3D, vue éclatée, jumeau numérique.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Fredoka:wght@500&display=swap">
+<style>
+:root{color-scheme:light dark;--field:light-dark(#f2ab92,#2b1a2c);--panel:light-dark(#fffaf6,#1c111d);--ink:light-dark(#2a1620,#f9ece6);--soft:light-dark(#6d4f55,#c9adb4);--line:light-dark(#ecd6cb,#46304a);--on:light-dark(#2a1620,#ffb49a);--onink:light-dark(#fffaf6,#2a1620)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--panel);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Fredoka,Figtree,sans-serif;font-weight:500;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:20px;margin-bottom:10px}p{margin:0}
+#stage{position:relative;background:var(--field);height:62svh;min-height:380px}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab;outline-offset:-4px}
+header{position:absolute;left:20px;top:18px;right:84px;pointer-events:none;color:light-dark(#2a1620,#f9ece6)}
+#say{position:absolute;left:16px;right:16px;bottom:14px;margin:auto;width:fit-content;max-width:min(560px,calc(100% - 32px));background:var(--panel);border-radius:16px;padding:9px 16px;text-align:center;pointer-events:none}
+#wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+#mute{position:absolute;right:16px;top:16px}
+button,.pick label{font:600 16px/1.2 Figtree,system-ui,sans-serif;color:var(--ink);background:none;border:1.5px solid var(--line);border-radius:22px;min-height:44px;padding:9px 16px;cursor:pointer}
+#mute{background:var(--panel)}
+button[aria-pressed=true],.pick input:checked+span{background:var(--on);color:var(--onink);border-color:var(--on)}
+:focus-visible{outline:3px solid light-dark(#0a6b7d,#7fe3ef);outline-offset:2px}
+.panel{padding:22px max(20px,5vw);display:grid;gap:26px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.pick{display:flex;border:1.5px solid var(--line);border-radius:22px;padding:0;margin:0;overflow:hidden}
+.pick label{flex:1;border:0;border-radius:0;padding:0;display:grid}
+.pick span{display:grid;place-items:center;min-height:44px;padding:4px 8px;text-align:center}
+.pick input,.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.pick label:has(:focus-visible),.sw label:has(:focus-visible){outline:3px solid light-dark(#0a6b7d,#7fe3ef);outline-offset:-3px}
+.mod{display:flex;gap:12px;align-items:center;min-height:52px;border-bottom:1px solid var(--line);cursor:pointer;padding-block:6px}
+.mod b{display:block;font-weight:600}.mod small{color:var(--soft);font-size:14px;line-height:1.35;display:block}
+.mod input{appearance:none;flex:none;margin:0 0 0 auto;width:48px;height:28px;border-radius:14px;background:var(--line);position:relative;cursor:pointer;order:2}
+.mod input::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:var(--panel);transition:transform .15s}
+.mod input:checked{background:var(--on)}.mod input:checked::after{transform:translateX(20px)}
+.sw{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.sw>span{width:62px}
+.sw label{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;cursor:pointer}
+.sw i{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line)}
+.sw input:checked+i{outline:3px solid var(--ink);outline-offset:2px}
+.note{color:var(--soft);font-size:15px;max-width:68ch}
+@media(min-width:900px){main{display:grid;grid-template-columns:minmax(0,1fr) 380px}#stage{height:100svh;position:sticky;top:0}.panel{padding:26px 26px 40px;align-content:start}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<section id="stage" aria-label="Le lapin en 3D">
+  <canvas id="view" tabindex="0" aria-label="Luno. Flèches pour tourner autour, plus et moins pour zoomer."></canvas>
+  <div id="wait"><p id="load">J'assemble les pièces…</p></div>
+  <header><h1>Luno</h1></header>
+  <button id="mute" aria-pressed="false">Son</button>
+  <p id="say" role="status" hidden></p>
+</section>
+<section class="panel">
+  <div><h2>Que fait-il ?</h2><div class="row" id="acts"></div></div>
+  <div><h2>Regarder dedans</h2><div class="pick" id="views"></div></div>
+  <div><h2>Ses yeux</h2><div class="pick" id="eyes"></div></div>
+  <div><h2>Ses modules</h2><div id="mods"></div></div>
+  <div><h2>Ses couleurs</h2><div class="sw" id="corps"></div><div class="sw" id="accent"></div></div>
+  <p class="note">Les pièces affichées sont celles des fichiers à imprimer. Le dessin des yeux, les lumières et la vitesse des oreilles suivent les formules du programme. La voix et la danse sont des exemples. Ce lapin n'a pas encore été construit en vrai.</p>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), T = THREE, TAU = Math.PI * 2;
+const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), pick = n => Math.floor(Math.random() * n);
+
+// ── Réglages ──
+const EAR_Z = 112, MOTOR_Z = 112 - 25.15, FACE_Y = -46, FACE_Z = 94, EYE_X = 20, HALO = 16;
+const o = {vue: 'fini', yeux: '2', micro: true, son: true, badges: true, presence: true, capteurs: true, corps: '#f4f0ea', accent: '#ef7f5f'};
+try { Object.assign(o, JSON.parse(localStorage.luno || '{}')); } catch {}
+const keep = () => { try { localStorage.luno = JSON.stringify(o); } catch {} };
+const MODS = [['micro', 'Micro', 'Tu lui parles en gardant la main sur sa tête.'], ['son', 'Haut-parleur', 'Voix, musique, radio et petits sons.'], ['badges', 'Lecteur de badges', 'Un badge posé sur la tête lance une action.'],
+  ['presence', 'Radar de présence', 'Il te salue quand tu reviens.'], ['capteurs', "Capteurs d'oreilles", 'Il sent quand tu tournes ses oreilles.']];
+const NOTES = {
+  'Coque': 'Le galet, en une seule pièce. Quatre vis par dessous.', 'Socle': "Il porte tout : haut-parleur, châssis et prise d'alimentation.", 'Anneau lumineux': 'Translucide, éclairé par seize lumières.',
+  'Châssis': "Il tient les moteurs, l'ESP32 et les axes d'oreilles.", 'Plateau des capteurs': "Il place un capteur d'angle face à chaque axe.", 'Support du ventre': "Il porte les trois lumières du ventre et l'ampli.",
+  'Queue': 'Une seule vis, par dedans.', 'Nez': 'Translucide, une lumière derrière.', "Œil lumineux": 'Translucide, une lumière derrière. La version sans écran.',
+  'Oreille': 'Une vis M3 au centre. Elle peut se tourner à la main sans forcer le moteur.', "Cœur de l'oreille": "Un creux d'une autre couleur, à coller.", 'Cache-vis': "Il cache la vis de l'oreille.",
+  "Axe d'oreille": "Il traverse le châssis et porte l'aimant au bout.", "Clip d'axe": "Il empêche l'axe de sortir.", "Roue d'oreille": 'Son moyeu fendu serre l’axe : il glisse si on tourne l’oreille.', 'Aimant du capteur': 'Il tourne devant le capteur, sans contact.',
+  'Moteur 28BYJ-48': 'Un petit moteur pas à pas de 5 V, un par oreille.', 'Roue du moteur': '30 dents, contre 20 sur l’oreille.', 'Carte moteur ULN2003': "Elle donne leur courant aux bobines du moteur.", "Capteur d'angle AS5600": "Il sait où est l'oreille, à moins d'un degré près.",
+  'Écran rond GC9A01': 'Un œil par écran, 240 points de large.', 'Écran large ST7789': 'Les deux yeux sur un seul écran.', 'ESP32-S3': 'Le cerveau, avec le Wi-Fi. Modèle N16R8.', 'Haut-parleur': '40 mm, 3 W, il souffle par la grille du dessous.',
+  'Ampli MAX98357A': 'Il reçoit le son en numérique et pousse le haut-parleur.', 'Lumières du ventre': 'Elles brillent à travers la paroi, plus fine ici.', 'Micro INMP441': 'Derrière un petit trou, en haut du visage.', 'Lecteur de badges PN532': 'Sous le crâne : il lit à travers la coque.',
+  'Radar de présence LD2410C': 'Il sent quelqu’un, même immobile, à travers la coque.', 'Touche TTP223': 'Sous le crâne : elle sent la main à travers le plastique.', "Carte d'alimentation": 'Le condensateur et l’adaptateur de signal des lumières.', 'Prise USB-C': "L'alimentation : 5 V, 3 A."};
+for (const k of ['deux écrans', 'un écran', 'sans écran']) NOTES['Visage ' + k] = 'Noir, quatre petites vis. Les trois visages sont interchangeables.';
+
+// ── La scène ──
+const canvas = $('view'), renderer = new T.WebGLRenderer({canvas, antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true, renderer.shadowMap.type = T.PCFSoftShadowMap;
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(26, 1, 1, 60);
+const sun = new T.DirectionalLight('#fff', 2), fill = new T.HemisphereLight('#fff', '#c98a78', 1);
+sun.position.set(-3.4, 6, 4.4), sun.castShadow = true, sun.shadow.mapSize.set(1024, 1024), sun.shadow.radius = 7, sun.shadow.bias = -.0006, sun.shadow.normalBias = .02;
+Object.assign(sun.shadow.camera, {left: -3.5, right: 3.5, top: 4.5, bottom: -2.5, near: 1, far: 16});
+scene.add(sun, fill);
+{ // de grands panneaux clairs, pour les reflets
+  const room = new T.Scene(), panel = (x, y, z, w, h, c) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({color: new T.Color(c, c, c), side: 2})); m.position.set(x, y, z), m.lookAt(0, 0, 0), room.add(m); };
+  room.background = new T.Color(.32, .29, .28);
+  panel(-6, 5, 4, 5, 6, 5), panel(7, 2, 2, 2, 7, 2.2), panel(0, 8, -2, 8, 4, 2);
+  scene.environment = new T.PMREMGenerator(renderer).fromScene(room, .03).texture;
+}
+const rabbit = new T.Group();
+rabbit.rotation.x = -Math.PI / 2, rabbit.scale.setScalar(.01), scene.add(rabbit);
+const ground = new T.Mesh(new T.PlaneGeometry(30, 30), new T.ShadowMaterial({color: '#5b1f1c'}));
+ground.rotation.x = -Math.PI / 2, ground.receiveShadow = true, scene.add(ground);
+
+// ── Les matières ──
+const halo = {px: {value: Array.from({length: HALO}, () => new T.Vector3())}, day: {value: 1}, seen: {value: 1}};
+const MIX = `uniform vec3 px[${HALO}];
+vec3 around(vec2 p){float a=atan(p.x,-p.y)/6.2831853*${HALO}.;vec3 c=vec3(0.);for(int i=0;i<${HALO};i++){float d=a-float(i);d-=${HALO}.*floor(d/${HALO}.+.5);c+=px[i]*exp(-d*d*1.3);}return min(c,vec3(1.));}`;
+const shader = (vertexShader, fragmentShader, uniforms, more) => new T.ShaderMaterial({vertexShader, fragmentShader, uniforms, ...more});
+const belly = {value: [0, 1, 2].map(() => new T.Vector3())}, sheer = {value: 1};
+const glowing = m => (m.onBeforeCompile = s => {   // le ventre brille à travers la paroi
+  s.uniforms.belly = belly;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 at;').replace('#include <begin_vertex>', '#include <begin_vertex>\nat=position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 at;uniform vec3 belly[3];')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+     if(at.y<-30.){vec2 w=smoothstep(vec2(35.,10.),vec2(30.,6.),abs(at.xz-vec2(0.,45.75)));for(int i=0;i<3;i++){vec2 d=(at.xz-vec2(22.-22.*float(i),47.))/vec2(10.5,8.);vec3 g=belly[i]*exp(-dot(d,d))*(.12+.88*w.x*w.y);diffuseColor.rgb*=1.-.75*max(g.r,max(g.g,g.b));totalEmissiveRadiance+=g*g*1.15;}}`);
+}, m);
+const matte = (color, roughness = .55, more) => new T.MeshStandardMaterial({color, roughness, envMapIntensity: .55, ...more});
+const M = {
+  corps: glowing(matte(o.corps, .5)), accent: matte(o.accent, .55), noir: matte('#141318', .22, {envMapIntensity: .8}), interne: matte('#cfc7c4', .6), engrenage: matte('#f0b45a', .55),
+  nez: matte('#f7efe9', .5), oeil: matte('#e9f4f1', .5),
+  halo: shader('varying vec3 p,n;void main(){p=position;n=normalize(normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    MIX + 'varying vec3 p,n;uniform float day,seen;void main(){vec3 c=around(p.xy);float k=.72+.28*dot(n,normalize(vec3(-.45,-.55,.7)));float m=max(c.r,max(c.g,c.b));vec3 base=mix(vec3(.23,.2,.24),vec3(.97,.94,.91),day)*k;gl_FragColor=vec4(mix(base,c/max(m,.001)*(.55+.45*m)+.25*m*m,smoothstep(0.,.35,m)),seen);}', halo, {transparent: true}),
+};
+const made = {};
+const look = a => M[a] || (made[a] ||= matte(a, a === '#b9bec6' ? .35 : .5, a === '#b9bec6' || a === '#d9a441' ? {metalness: .75, envMapIntensity: 1.2} : {}));
+const glow = new T.Mesh(new T.PlaneGeometry(6, 6), shader('varying vec2 p;void main(){p=position.xy*100.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  MIX + 'varying vec2 p;uniform float day;void main(){vec2 q=abs(p)/vec2(52.,46.5);float r=pow(pow(q.x,3.3)+pow(q.y,3.3),1./3.3);vec3 c=around(p);float m=max(c.r,max(c.g,c.b));float a=m*exp(-max(r-.9,0.)*2.6)*smoothstep(2.9,1.2,r)*mix(.95,.7,day);gl_FragColor=vec4(c/max(m,.001),a);}', halo, {transparent: true, depthWrite: false}));
+glow.rotation.x = -Math.PI / 2, glow.position.y = .004, scene.add(glow);
+
+// ── Les yeux : la même formule que eyes.cpp ──
+const E = {mood: 'calme', x: 0, y: 0, toX: 0, toY: 0, lid: 1, joy: 0, round: 0, tilt: 0, voice: 0, blink: 2500, wander: 900, held: 0};
+const eyeU = {look: {value: new T.Vector2()}, shape: {value: new T.Vector4()}, voice: {value: 0}, ink: {value: new T.Vector3(120, 235, 215).divideScalar(255)}};
+const eyeMat = (eye, size) => shader('varying vec2 p;attribute vec2 at;void main(){p=at;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', `
+uniform vec2 look;uniform vec4 shape;uniform float voice,eye,size;uniform vec3 ink;varying vec2 p;
+void main(){float lid=shape.x,joy=shape.y,rnd=shape.z,tilt=shape.w;
+ float hf=size*(.17+.05*rnd),tall=max(size*(.29-.03*rnd)*(1.+.08*voice)*lid,size*.022),r=min(hf,tall);
+ vec2 m=look*vec2(size*.2,size*.18),d2=p-m;vec2 q=abs(d2)-vec2(hf-r,tall-r);
+ float d=length(max(q,0.))+min(max(q.x,q.y),0.)-r,bite=hf*1.5;
+ if(joy>.02)d=max(d,bite-length(vec2(d2.x,p.y-(m.y-tall*.1+bite*(1.9-.9*joy)))));
+ if(tilt>.02)d=max(d,(m.y-tall*(1.1-.5*tilt))+(eye>.5?d2.x:-d2.x)*-.5*tilt-p.y);
+ float k=clamp(.5-d/max(fwidth(p.x),.001),0.,1.)*(.86+.14*clamp(-d2.y/tall,-1.,1.));
+ float halo=exp(-max(d,0.)/size*16.)*.13*min(1.,lid*2.);
+ gl_FragColor=vec4(vec3(.035,.035,.045)+ink*max(k,halo),1.);}`, {...eyeU, eye: {value: eye}, size: {value: size}}, {side: 2, extensions: {derivatives: true}});
+function eyePlane(shape, x, eye, size, off, unit) {   // off : où est l'œil dans son écran, en points
+  shape.rotateX(Math.PI / 2);
+  const v = shape.attributes.position, at = new Float32Array(v.count * 2);
+  for (let i = 0; i < v.count; i++) at[2 * i] = v.getX(i) * unit - off, at[2 * i + 1] = -v.getZ(i) * unit;
+  shape.setAttribute('at', new T.BufferAttribute(at, 2));
+  const m = new T.Mesh(shape, eyeMat(eye, size));
+  return m.position.set(x, FACE_Y + 1.85, FACE_Z), m;
+}
+
+function eyes(dt, t) {
+  const ease = (k, to, speed) => E[k] += (to - E[k]) * (1 - Math.exp(-dt * speed));
+  if (t > E.blink) E.blink = t + 2200 + pick(4500);
+  const shut = !still && E.blink - t < 130;
+  if (!still && t > E.held && t > E.wander) E.wander = t + 1200 + pick(4000), E.toX = pick(3) ? (pick(200) - 100) / 140 : 0, E.toY = pick(3) ? (pick(200) - 100) / 220 : 0;
+  let lids = 1, want = 0, big = 0, lean = 0;
+  if (E.mood === 'joie') want = 1;
+  if (E.mood === 'ecoute') big = 1, E.toX = 0, E.toY = -.1;
+  if (E.mood === 'pense') E.toX = .45 * Math.sin(t / 600), E.toY = -.5, lids = .75;
+  if (E.mood === 'dort') lids = .05, E.toX = 0, E.toY = .3;
+  if (E.mood === 'triste') lean = 1, lids = .8, E.toY = .3;
+  if (shut && E.mood !== 'joie') lids = .05;
+  ease('lid', lids, shut ? 40 : 14), ease('joy', want, 12), ease('round', big, 12), ease('tilt', lean, 10), ease('x', E.toX, 9), ease('y', E.toY, 9);
+  eyeU.look.value.set(E.x, E.y), eyeU.shape.value.set(E.lid, E.joy, E.round, E.tilt), eyeU.voice.value = E.mood === 'parle' ? E.voice : 0;
+}
+
+// ── Les oreilles : 17 positions par tour, 0 en haut, 5 devant, 10 en bas ──
+const SPEED = 1000 / 4096 * 1.5;   // tours par seconde
+const ear = {droite: {a: 0, left: 0, own: 0}, gauche: {a: 0, left: 0, own: 0}}, SIDES = Object.keys(ear);
+function go(side, position, back) {
+  const e = ear[side], from = ((e.a % 1) + 1) % 1, to = (position % 17) / 17;
+  let d = ((to - from) % 1 + 1) % 1;
+  if (d > .99 || d < .01) d = 0;
+  if (back && d) d -= 1;
+  e.left = d + Math.floor(position / 17) * (back ? -1 : 1);
+}
+const both = (p, q = p, b1, b2) => (go('gauche', p, b1), go('droite', q, b2));
+
+// ── Les lumières : les formules de lights.cpp ──
+const wave = (t, period) => .5 - .5 * Math.cos(TAU * (t % period) / period), dim = (c, k) => c.map(v => v * k), mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+const SUN = [255, 150, 20], SKY = [50, 110, 255], WATER = [0, 80, 255], SNOW = [210, 225, 255], POST = [170, 60, 255], OFF = [0, 0, 0];
+const SET = [[255, 59, 48], [255, 149, 0], [255, 214, 10], [52, 199, 89], [0, 199, 190], [0, 122, 255], [175, 82, 222]];
+const SKIES = ['Soleil', 'Éclaircies', 'Brouillard', 'Pluie', 'Neige', 'Orage'];
+function weather(v, t, i) {
+  if (v === 0) return dim(SUN, .55 + .45 * wave(t, 5000));
+  if (v === 1) return mix(SKY, SUN, wave(t + i * 1300, 6000));
+  if (v === 2) return dim(SNOW, .15 + .2 * wave(t + i * 900, 7000));
+  if (v === 3) return dim(WATER, (1 - (t + i * 370) % 1100 / 1100) ** 2);
+  if (v === 4) return dim(SNOW, wave(t + i * 1400, 4200) ** 3);
+  const f = t % 3700;
+  return !still && (f < 90 || f > 180 && f < 240) ? SNOW : dim(WATER, .25 + .2 * wave(t + i * 500, 1500));
+}
+const L = {sky: 0, mail: 0, mode: 'calme', dance: [OFF, OFF, OFF, OFF, OFF]};
+function lights(t) {
+  let nose = OFF, three = [OFF, OFF, OFF], base = OFF, spin = '';
+  if (L.mode === 'calme') {
+    three = [0, 1, 2].map(i => weather(L.sky, t, i));
+    base = dim([255, 0, 255], .08 + .6 * wave(t, 6500) ** 2);
+    if (L.mail && t % 2400 < 200) nose = POST;
+  }
+  if (L.mode === 'ecoute') nose = base = [255, 30, 30];
+  if (L.mode === 'cherche') base = [200, 60, 255], spin = 'tour';
+  if (L.mode === 'parle') {
+    const a = SET[Math.floor(t / 4000) % 7], b = SET[(Math.floor(t / 4000) + 2) % 7];
+    base = a, spin = 'voix', nose = dim(a, E.voice), three = [.65, 1, .65].map(k => dim(b, .1 + E.voice * k));
+  }
+  if (L.mode === 'danse') nose = L.dance[0], three = L.dance.slice(1, 4), base = L.dance[4];
+  // Une DEL paraît bien plus vive que son chiffre : la racine imite l'œil.
+  const put = (v, c, k = 1) => v.set(...c.map(x => Math.sqrt(x / 255 * k)));
+  three.forEach((c, i) => put(belly.value[i], c));
+  halo.px.value.forEach((v, i) => {
+    let k = 1;
+    if (spin === 'tour') k = (1 - ((i * 1000 / HALO + 1000 - t % 1000) % 1000) / 1000) ** 3;
+    if (spin === 'voix') k = .12 + .88 * E.voice * (.6 + .4 * Math.sin(t / 90 + i * 1.7));
+    put(v, base, k);
+  });
+  const n = Math.max(...nose) / 255;
+  M.nez.emissive.setRGB(...nose.map(x => x / 255)), M.nez.emissiveIntensity = 1.6, M.nez.color.set('#f7efe9').multiplyScalar(1 - .7 * n);
+  const open = E.lid * (1 - .6 * E.joy);
+  M.oeil.emissive.setRGB(.2, .82, .67), M.oeil.emissiveIntensity = open * 1.1, M.oeil.color.set('#e9f4f1').multiplyScalar(1 - .6 * open);
+}
+
+// ── Le son ──
+let audio, sound = false;
+function note(hertz, ms, after = 0, type = 'sine', force = .22) {
+  if (!sound || !o.son || !audio) return;
+  const s = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + after / 1000, end = t + ms / 1000;
+  s.type = type, s.frequency.value = hertz;
+  g.gain.setValueAtTime(0, t), g.gain.linearRampToValueAtTime(force, t + .008), g.gain.exponentialRampToValueAtTime(force * .1, end), g.gain.linearRampToValueAtTime(0, end + .03);
+  s.connect(g).connect(audio.destination), s.start(t), s.stop(end + .05);
+  playing.push(s), s.onended = () => playing.splice(playing.indexOf(s), 1);
+}
+const playing = [], hush = () => { for (const s of [...playing]) try { s.stop(); } catch {} };
+const tune = list => { let at = 0; for (const [h, ms] of list) note(h, ms, at), at += ms; };
+const HELLO = [[523, 110], [659, 110], [880, 260]], TICK = [[988, 70]], EARS = [[660, 90], [550, 140]], SEEN = [[880, 80], [1320, 160]], END = [[660, 90], [440, 140]], NO = [[220, 220]];
+
+// ── Ce qu'il fait ──
+let clock = 0, turn = 0, timers = [], speech = [], current = 'repos';
+const say = text => { $('say').hidden = !text, $('say').textContent = text || ''; };
+function calm() { E.mood = 'calme', E.voice = 0, L.mode = 'calme', L.mail = 0, L.dance = [OFF, OFF, OFF, OFF, OFF], speech = [], token.visible = false, hush(); }
+const home = () => SIDES.forEach(s => go(s, ear[s].own, ear[s].a % 1 > .5 ? false : ear[s].a > .01));
+async function talk(wait, syllables) {
+  E.mood = 'parle', L.mode = 'parle';
+  let at = 0;
+  speech = [];
+  for (let i = 0; i < syllables; i++) {
+    const ms = 90 + pick(110), gap = i % 6 === 5 ? 260 : 25;
+    speech.push([clock + at, clock + at + ms]), note(330 + pick(5) * 55, ms, at, 'triangle', .14), at += ms + gap;
+  }
+  await wait(at + 150);
+  speech = [], E.voice = 0;
+}
+const mute = 'Sans haut-parleur, il répond avec ses yeux, ses oreilles et ses lumières.';
+const ACTS = {
+  repos: ['Au repos', async () => { say('Au repos, son ventre montre la météo. Touche sa tête ou ses oreilles.'), L.sky = 0, home(); }],
+  parler: ['Je lui parle', async wait => {
+    if (!o.micro) { say('Sans micro, il ne peut pas t’écouter. Il répond « non » et passe à autre chose.'), E.mood = 'triste', tune(NO), await wait(2200); return; }
+    say('Main sur la tête : il écoute, huit secondes au plus.'), E.mood = L.mode = 'ecoute', both(1, 1), await wait(3200);
+    tune(END), say('Le serveur comprend la phrase et prépare la réponse.'), E.mood = 'pense', L.mode = 'cherche', await wait(2000);
+    if (o.son) say('« Demain, grand soleil. »'), await talk(wait, 16); else say(mute);
+    E.mood = 'joie', L.mode = 'calme', both(16, 1, true), await wait(1800);
+  }],
+  message: ['Message reçu', async wait => {
+    say('Un message arrive : son nez clignote en violet.'), L.mail = 1, tune(HELLO), E.mood = 'joie', both(2, 15, false, true), await wait(2600);
+    if (o.son) say('Il le lit à voix haute.'), await talk(wait, 22); else say(mute), await wait(2200);
+  }],
+  meteo: ['Météo', async wait => { for (let i = 0; i < SKIES.length; i++) L.sky = i, say(SKIES[i] + ' : trois lumières à travers le ventre.'), await wait(i === 5 ? 4200 : 3400); L.sky = 0; }],
+  danse: ['Danse', async wait => {
+    say('Il danse. On écrit ses danses sur le site, image par image.'), E.mood = 'joie', L.mode = 'danse';
+    const song = [523, 659, 784, 659, 587, 698, 880, 698, 523, 659, 784, 1047, 988, 784, 698, 587], bass = [131, 175, 131, 196];
+    const steps = [[3, 14], [14, 3], [5, 5], [0, 0], [10, 0], [0, 10], [17, 17], [0, 0]];
+    for (let i = 0; i < 48; i++) {
+      note(song[i % 16], 170, 0, 'triangle', .13);
+      if (i % 4 === 0) note(bass[i / 4 % 4], 380, 0, 'sine', .2);
+      if (i % 6 === 0) { const [a, b] = steps[i / 6 % 8]; both(a, b, i % 12 === 0, i % 12 !== 0); }
+      L.dance = L.dance.map((_, z) => (z + i) % 3 || z === 4 ? SET[(i + z * 2) % 7] : OFF);
+      if (i % 2) L.dance[4] = dim(L.dance[4], .35);
+      await wait(230);
+    }
+  }],
+  badge: ['Badge', async wait => {
+    if (!o.badges) { say('Sans lecteur, un badge ne lui fait rien.'), await wait(2500); return; }
+    say('Un badge posé sur sa tête…'), token.visible = true, token.position.z = 230, await wait(900);
+    tune(SEEN), E.mood = 'joie', L.mode = 'cherche', say('… lance ce que tu as choisi : une radio, une histoire, une danse.'), both(5, 5), await wait(1500);
+    if (o.son) await talk(wait, 14); else say(mute), await wait(2000);
+  }],
+  arrivee: ["J'arrive", async wait => {
+    if (!o.presence) { say('Sans radar, il ne sait pas que tu es là.'), await wait(2500); return; }
+    say('Le radar sent que tu reviens après une absence : un tour d’oreilles pour te saluer.'), E.mood = 'joie', tune(HELLO), both(17, 17, false, true), await wait(4200);
+  }],
+  dodo: ['Dodo', async () => { say('Il dort : oreilles basses, lumières éteintes. L’heure se règle sur le site.'), E.mood = 'dort', L.mode = 'nuit', both(10, 10); }],
+};
+async function act(name) {
+  current = name;
+  for (const b of $('acts').children) b.setAttribute('aria-pressed', b.id === 'a-' + name);
+  const id = ++turn;
+  timers = [], calm();
+  const wait = ms => new Promise(ok => timers.push([clock + ms, () => id === turn && ok()]));
+  if (name !== 'dodo') home();
+  await ACTS[name][1](wait);
+  if (id === turn && name !== 'repos' && name !== 'dodo') act('repos');
+}
+
+// ── Les pièces ──
+const token = new T.Mesh(new T.CylinderGeometry(13, 13, 2, 48), matte('#2f6fd0', .4));
+token.rotation.x = Math.PI / 2, token.visible = false, token.castShadow = true, rabbit.add(token);
+const meshes = [], hinge = {}, wheel = {};
+for (const s of SIDES) hinge[s] = new T.Group(), hinge[s].position.z = EAR_Z, wheel[s] = new T.Group(), wheel[s].position.z = MOTOR_Z, rabbit.add(hinge[s], wheel[s]);
+
+function geometry(points, faces) {   // arêtes vives au-delà de 32°, lisses en deçà
+  const P = new Int16Array(points), F = new Uint16Array(faces), n = F.length, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), fn = new Float32Array(n), by = new Map(), w = new Float32Array(n);
+  const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), N = [];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[3 * i + k] = P[3 * F[i] + k] / 100;
+  for (let f = 0; f < n; f += 3) {
+    const v = [0, 1, 2].map(k => new T.Vector3().fromArray(pos, 3 * (f + k)));
+    N.push(new T.Vector3().crossVectors(a.subVectors(v[1], v[0]), b.subVectors(v[2], v[0])).normalize());
+    for (let k = 0; k < 3; k++) {
+      w[f + k] = a.subVectors(v[(k + 1) % 3], v[k]).angleTo(b.subVectors(v[(k + 2) % 3], v[k])) || 0;
+      const key = F[f + k]; by.has(key) ? by.get(key).push(f + k) : by.set(key, [f + k]);
+    }
+  }
+  for (const list of by.values()) for (const i of list) {
+    const own = N[i / 3 | 0];
+    c.set(0, 0, 0);
+    for (const j of list) { const other = N[j / 3 | 0]; if (own.dot(other) > .85) c.addScaledVector(other, w[j]); }
+    c.normalize().toArray(nor, 3 * i);
+  }
+  const g = new T.BufferGeometry();
+  return g.setAttribute('position', new T.BufferAttribute(pos, 3)), g.setAttribute('normal', new T.BufferAttribute(nor, 3)), g;
+}
+const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
+function build(rows) {
+  for (const r of rows) {
+    const g = geometry(bytes(r.points), bytes(r.faces)), side = r.groupe.split(' ')[1], m = new T.Mesh(g, look(r.aspect));
+    const pivot = r.groupe[0] === 'o' ? hinge[side] : r.groupe[0] === 'm' ? wheel[side] : rabbit;
+    if (pivot !== rabbit) g.translate(0, 0, -pivot.position.z);
+    m.castShadow = m.receiveShadow = r.aspect !== 'halo';
+    m.userData = {name: r.nom, look: r.aspect, module: r.module, move: r.demonte, at: [0, 0, 0]}, pivot.add(m), meshes.push(m);
+  }
+  const screens = [0, 1].map(e => [eyePlane(new T.CircleGeometry(16.2, 64), e ? EYE_X : -EYE_X, e, 240, 0, 240 / 32.4), 'ecrans2'])
+    .concat([0, 1].map(e => [eyePlane(new T.PlaneGeometry(21.35, 22.7), e ? 10.675 : -10.675, e, 170, e ? -15 : 15, 170 / 22.7), 'ecran1']));
+  for (const [m, module] of screens) m.userData = {name: module === 'ecran1' ? 'Écran large ST7789' : 'Écran rond GC9A01', module, move: [0, -57.5, 175], at: m.position.toArray()}, rabbit.add(m), meshes.push(m);
+}
+
+// ── Montrer, cacher, démonter ──
+let apart = 0;
+const OUTSIDE = ['corps', 'noir', 'accent', 'halo', 'nez', 'oeil'];
+function apply() {
+  const clear = o.vue === 'transparent';
+  for (const m of meshes) {
+    const {module} = m.userData;
+    m.visible = !module || (module.startsWith('ecran') ? module.endsWith(o.yeux) : o[module]);
+  }
+  for (const k of OUTSIDE) {
+    const s = clear ? (k === 'nez' || k === 'oeil' ? .7 : k === 'halo' ? .45 : k === 'noir' ? .3 : .16) : 1;
+    if (k === 'halo') halo.seen.value = s; else M[k].transparent = s < 1, M[k].opacity = s, M[k].needsUpdate = true;
+    M[k].depthWrite = s === 1;
+  }
+  for (const m of meshes) if (OUTSIDE.includes(m.userData.look)) m.castShadow = !clear && m.userData.look !== 'halo', m.renderOrder = clear ? 2 : 0;
+  M.corps.color.set(o.corps), M.accent.color.set(o.accent);
+  keep();
+}
+function theme() {
+  const night = getComputedStyle(document.documentElement).colorScheme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme:dark)').matches);
+  halo.day.value = night ? 0 : 1;
+  sun.intensity = night ? .75 : 1.55, sun.color.set(night ? '#b9b6ff' : '#fff4ea'), fill.intensity = night ? .55 : .8, fill.groundColor.set(night ? '#3a2040' : '#d98a72');
+  for (const m of [...Object.values(M), ...Object.values(made)]) if (m.isMeshStandardMaterial) m.envMapIntensity = (m.metalness ? 1.2 : m === M.noir ? .8 : .5) * (night ? .5 : 1);
+  ground.material.opacity = night ? .5 : .3, ground.material.color.set(night ? '#0b040d' : '#7a2c22');
+}
+
+// ── La caméra ──
+const cam = {yaw: .42, pitch: .16, zoom: 1, to: 0};
+function place() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) renderer.setSize(w, h, false), camera.aspect = w / h, camera.updateProjectionMatrix();
+  const aim = .9 + apart * .75, tall = 3.15 + apart * 2.4, wide = 2.05 + apart * 1.1, f = Math.tan(13 * Math.PI / 180) * 2;
+  const d = Math.max(tall / f, wide / f / camera.aspect) / cam.zoom, c = Math.cos(cam.pitch);
+  camera.position.set(Math.sin(cam.yaw) * c * d, aim + Math.sin(cam.pitch) * d, Math.cos(cam.yaw) * c * d), camera.far = d + 12, camera.updateProjectionMatrix(), camera.lookAt(0, aim, 0);
+}
+const down = new Map();
+let moved = 0, gap = 0;
+canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId), down.set(e.pointerId, [e.clientX, e.clientY]), moved = down.size > 1 ? 99 : 0, gap = 0, canvas.style.cursor = 'grabbing'; };
+canvas.onpointermove = e => {
+  const was = down.get(e.pointerId);
+  if (!was) return;
+  const dx = e.clientX - was[0], dy = e.clientY - was[1];
+  down.set(e.pointerId, [e.clientX, e.clientY]), moved += Math.abs(dx) + Math.abs(dy);
+  if (down.size === 2) { const [a, b] = [...down.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) cam.zoom = clamp(cam.zoom * g / gap, .6, 4); gap = g; return; }
+  cam.yaw -= dx * .008, cam.pitch = clamp(cam.pitch + dy * .006, -.05, 1.3);
+};
+canvas.onpointerup = e => { const tap = down.size === 1 && moved < 8; down.delete(e.pointerId), canvas.style.cursor = ''; if (tap) touch(e); };
+canvas.onpointercancel = e => { down.delete(e.pointerId), canvas.style.cursor = ''; };
+canvas.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(), cam.zoom = clamp(cam.zoom * Math.exp(-e.deltaY * .01), .6, 4); }, {passive: false});
+canvas.onkeydown = e => {
+  const k = {ArrowLeft: () => cam.yaw -= .15, ArrowRight: () => cam.yaw += .15, ArrowUp: () => cam.pitch = Math.min(1.3, cam.pitch + .1), ArrowDown: () => cam.pitch = Math.max(-.05, cam.pitch - .1), '+': () => cam.zoom = Math.min(4, cam.zoom * 1.15), '-': () => cam.zoom = Math.max(.6, cam.zoom / 1.15)}[e.key];
+  if (k) k(), e.preventDefault();
+};
+const ray = new T.Raycaster();
+function touch(e) {
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
+  const clear = o.vue === 'transparent', hits = ray.intersectObjects(meshes.filter(m => m.visible && !(clear && ['corps', 'noir', 'accent'].includes(m.userData.look))));
+  if (!hits.length) return;
+  const m = hits[0].object, side = SIDES.find(s => m.parent === hinge[s]);
+  if (o.vue !== 'fini') { const {name} = m.userData; return say(name + '. ' + (NOTES[name] || '')); }
+  if (side) {
+    ear[side].a += 3 / 17, ear[side].left = 0;   // à la main : trois crans d'un coup
+    if (!o.capteurs) return say('Tu as tourné son oreille. Sans capteur, il ne le sait pas.');
+    if (current === 'dodo') return;
+    act('repos');
+    for (const s of SIDES) ear[s].own = Math.round(((ear[s].a % 1) + 1) % 1 * 17) % 17, ear[s].left = 0;
+    tune(EARS), say('Tu as tourné son oreille : il le sent, et peut prévenir un autre lapin.');
+  } else if (rabbit.worldToLocal(hits[0].point.clone()).z > 125) {
+    act('repos'), tune(TICK), E.mood = 'joie', say('Un clic sur la tête. À toi de choisir sur le site ce qu’il déclenche.');
+    const id = turn; timers.push([clock + 1500, () => { if (id === turn) E.mood = 'calme'; }]);
+  }
+}
+
+// ── Les commandes ──
+$('acts').innerHTML = Object.entries(ACTS).map(([k, [name]]) => `<button id="a-${k}">${name}</button>`).join('');
+$('acts').onclick = e => { const b = e.target.closest('button'); if (b) act(b.id.slice(2)); };
+const radios = (id, key, list) => {
+  $(id).innerHTML = list.map(([v, name]) => `<label><input type="radio" name="${key}" id="${key}-${v}" value="${v}" ${o[key] === v ? 'checked' : ''}><span>${name}</span></label>`).join('');
+  $(id).onchange = e => { o[key] = e.target.value, apply(); if (key === 'vue') say(o.vue === 'fini' ? '' : 'Touche une pièce pour savoir ce que c’est.'); };
+};
+radios('views', 'vue', [['fini', 'Fini'], ['transparent', 'Transparent'], ['demonte', 'Démonté']]);
+radios('eyes', 'yeux', [['2', 'Deux écrans'], ['1', 'Un écran'], ['0', 'Sans écran']]);
+$('mods').innerHTML = MODS.map(([k, name, text]) => `<label class="mod"><input type="checkbox" role="switch" id="m-${k}" ${o[k] ? 'checked' : ''}><span><b>${name}</b><small>${text}</small></span></label>`).join('');
+$('mods').onchange = e => { const k = e.target.id.slice(2); o[k] = e.target.checked, apply(); if (k === 'son' && !o.son) hush(); };
+const swatches = (id, name, list) => {
+  $(id).innerHTML = `<span>${name}</span>` + list.map(([c, n]) => `<label title="${n}"><input type="radio" name="c-${id}" id="${id}-${c.slice(1)}" value="${c}" aria-label="${name}, ${n}" ${o[id] === c ? 'checked' : ''}><i style="background:${c}"></i></label>`).join('');
+  $(id).onchange = e => { o[id] = e.target.value, apply(); };
+};
+swatches('corps', 'Corps', [['#f4f0ea', 'craie'], ['#a9bda2', 'sauge'], ['#f3c9c4', 'dragée'], ['#e8c26a', 'miel'], ['#7f9cc0', 'ardoise claire'], ['#3a3640', 'encre']]);
+swatches('accent', 'Accents', [['#ef7f5f', 'corail'], ['#f5e6cf', 'crème'], ['#c65d43', 'terre cuite'], ['#4f8f8b', 'canard'], ['#8d6cc4', 'violette'], ['#2c2a33', 'encre']]);
+$('mute').onclick = () => {
+  sound = !sound, $('mute').setAttribute('aria-pressed', sound);
+  if (!sound) return hush();
+  try { audio ||= new AudioContext(), audio.resume(), tune(HELLO); } catch { sound = false; }
+};
+
+// ── À chaque image ──
+let last = performance.now(), visible = true;
+new IntersectionObserver(l => visible = l[0].isIntersecting).observe($('stage'));
+new MutationObserver(theme).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', theme);
+function step(dt) {
+  clock += dt * 1000;
+  const due = timers.filter(t => t[0] <= clock);
+  timers = timers.filter(t => t[0] > clock), due.forEach(t => t[1]());
+  const now = speech.find(([a, b]) => clock >= a && clock < b);
+  E.voice += ((now ? Math.sin(Math.PI * (clock - now[0]) / (now[1] - now[0])) : 0) - E.voice) * Math.min(1, dt * 25);
+  for (const s of SIDES) {
+    const e = ear[s], d = Math.sign(e.left) * Math.min(Math.abs(e.left), SPEED * dt);
+    e.a += d, e.left -= d, hinge[s].rotation.x = e.a * TAU, wheel[s].rotation.x = -e.a * TAU * 20 / 30;
+  }
+  const want = o.vue === 'demonte' ? 1 : 0;
+  apart = still ? want : apart + (want - apart) * (1 - Math.exp(-dt * 4.5));
+  if (Math.abs(want - apart) < .001) apart = want;
+  for (const m of meshes) { const {move, at} = m.userData; m.position.set(at[0] + move[0] * apart, at[1] + move[1] * apart, at[2] + move[2] * apart); }
+  rabbit.position.y = .55 * apart, token.position.set(0, 0, token.position.z + (151.5 - token.position.z) * Math.min(1, dt * 6)), glow.material.visible = apart < .5;
+  if (token.visible && o.vue !== 'fini') token.visible = false;
+  eyes(dt, clock), lights(clock);
+}
+function frame(t) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (t - last) / 1000);
+  last = t;
+  if (!visible || document.hidden) return;
+  step(dt), place(), renderer.render(scene, camera);
+}
+window.luno = {step, act, o, apply, cam};   // pour les essais
+
+(async () => {
+  try {
+    const r = await fetch('corps.json'), parts = [];
+    if (!r.ok) throw 0;
+    let got = 0;
+    for (const reader = r.body.getReader(); ;) { const {done, value} = await reader.read(); if (done) break; parts.push(value), got += value.length, $('load').textContent = `J'assemble les pièces… ${Math.round(got / 1000)} Ko`; }
+    build(JSON.parse(await new Blob(parts).text()));
+  } catch { $('load').textContent = 'Les pièces ne se sont pas chargées. Recharge la page.'; return; }
+  $('wait').remove(), theme(), apply(), act('repos'), requestAnimationFrame(t => (last = t, frame(t)));
+})();
+}
+</script>
+</body>
+</html>
