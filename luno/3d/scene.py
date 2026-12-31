@@ -59,7 +59,7 @@ add("Ampli MAX98357A", (0, -40, 0), "son", (PURPLE, box(-9, 9, -36, -34.4, 19, 3
 add("Lumières du ventre", (0, -78, 0), "", (WHITE, box(-30, 30, -40.4, -40, 43, 53)), (YELLOW, total([box(x - 2.5, x + 2.5, -42, -40.4, 45.5, 50.5) for x in (-22, 0, 22)])))
 add("Micro INMP441", (0, FRONT_Y + 45, UP), "micro", (PURPLE, rod_y(7, FACE_Y + 2.6, FACE_Y + 4.2, 0, FACE_Z + 21.5)), (STEEL, box(-2, 2, FACE_Y + 4.2, FACE_Y + 5.4, FACE_Z + 19, FACE_Z + 24)))
 add("Lecteur de badges PN532", (0, 0, 80), "badges", (RED, box(-21.5, 21.5, -18, 23, 131.5, 133.1)), (BLACK, box(-4, 4, 0, 8, 133.1, 134.3)))
-add("Radar de présence LD2410C", (0, -40, 0), "presence", (GREEN, box(-17.5, 17.5, -37.4, -36, 51, 58)), (BLACK, box(-3, 3, -36, -34.8, 52, 57)))
+add("Radar de présence LD2410C", (0, -40, 0), "presence", (GREEN, box(-11, 11, -37.4, -36, 42, 58)), (BLACK, box(-3, 3, -36, -34.8, 47, 53)))
 add("Touche TTP223", (0, 0, UP - 32), "", (RED, box(-7.5, 7.5, -5.5, 5.5, 145.6, 147.2)))
 add("Carte d'alimentation", (34, 40, 0), "", (GREEN, box(7, 22.5, 25.4, 27, 28, 62)), (BLUE, rod_y(5, 27, 39, 14.5, 38)), (BLACK, box(10, 19, 27, 30, 48, 55)))
 add("Prise USB-C", (0, 45, -20), "", (BLACK, box(SOCKET_X - 6.8, SOCKET_X + 6.8, 32, 41, 4.7, 6.2)), (STEEL, box(SOCKET_X - 4.5, SOCKET_X + 4.5, 36, 43, 6.3, 9.6)))

@@ -1,4 +1,4 @@
-// Les lumières : cinq zones pour le protocole, vingt-deux pixels sur Luno.
+// Les lumières : cinq zones pour le protocole, dix-huit pixels sur Luno.
 #pragma once
 #include <array>
 
@@ -9,7 +9,7 @@ namespace luno {
 enum Zone { NOSE, BELLY_LEFT, BELLY_MIDDLE, BELLY_RIGHT, BASE, ZONES };
 enum Service { WEATHER = 1, STOCK = 2, TRAFFIC = 3, EAR_LEFT = 4, EAR_RIGHT = 5, MAIL = 6, AIR = 7, MESSAGES = 8, BASE_COLOUR = 9, TAICHI = 14 };
 
-const int HALO = 16;  // pixels de l'anneau du socle
+const int HALO = 12;  // pixels de l'anneau du socle, de la prise vers son côté gauche, devant, puis son côté droit
 // Ordre du ruban : nez, ventre (gauche, milieu, droite), anneau, puis un pixel par œil.
 const int PIXELS = 4 + HALO + 2;
 using Strip = std::array<Rgb, PIXELS>;

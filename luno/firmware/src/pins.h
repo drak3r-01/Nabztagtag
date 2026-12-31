@@ -16,6 +16,8 @@ const int AMP_BCLK = 40, AMP_LRC = 39, AMP_DIN = 47;
 // Micro : INMP441
 const int MIC_SCK = 14, MIC_WS = 21, MIC_SD = 3;
 // Écrans : GC9A01 ou ST7789
-const int LCD_SCLK = 12, LCD_MOSI = 11, LCD_DC = 13, LCD_CS_LEFT = 10, LCD_CS_RIGHT = 9, LCD_LIGHT = 8;
-const int PRESENCE = 44;                 // sortie OUT du LD2410C
+const int LCD_SCLK = 12, LCD_MOSI = 11, LCD_DC = 46, LCD_CS_LEFT = 10, LCD_CS_RIGHT = 9, LCD_LIGHT = 8;
+const int PRESENCE = 13;                 // sortie OUT du LD2410C
+// Libres : 43 et 44 (la prise USB « UART » s'en sert), 0, 45, 19 et 20 (la prise « USB »).
+// 46 doit rester basse pour flasher : n'y brancher qu'une entrée, comme DC.
 }  // namespace pins

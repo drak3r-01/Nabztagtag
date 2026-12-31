@@ -70,7 +70,7 @@ void loop() {
 
   Strip s = brain->strip();
   if (portal::settingUp())  // orange, qui tourne : il attend ses réglages
-    for (int i = 0; i < HALO; i++) s[4 + i] = scale({255, 110, 0}, ((i * 64 + now() / 4) & 1023) / 1023.f);
+    for (int i = 0; i < HALO; i++) s[4 + i] = scale({255, 110, 0}, ((i * 1024 / HALO + now() / 4) & 1023) / 1023.f);
   board::show(s);
 
   string hex;

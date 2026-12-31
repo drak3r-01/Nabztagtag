@@ -70,14 +70,14 @@ const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), pick = n => Math.floor(Math.random() * n);
 
 // ── Réglages ──
-const EAR_Z = 112, MOTOR_Z = 112 - 25.15, FACE_Y = -46, FACE_Z = 94, EYE_X = 20, HALO = 16;
+const EAR_Z = 112, MOTOR_Z = 112 - 25.15, FACE_Y = -46, FACE_Z = 94, EYE_X = 20, HALO = 12;
 const o = {vue: 'fini', yeux: '2', micro: true, son: true, badges: true, presence: true, capteurs: true, corps: '#f4f0ea', accent: '#ef7f5f'};
 try { Object.assign(o, JSON.parse(localStorage.luno || '{}')); } catch {}
 const keep = () => { try { localStorage.luno = JSON.stringify(o); } catch {} };
 const MODS = [['micro', 'Micro', 'Tu lui parles en gardant la main sur sa tête.'], ['son', 'Haut-parleur', 'Voix, musique, radio et petits sons.'], ['badges', 'Lecteur de badges', 'Un badge posé sur la tête lance une action.'],
   ['presence', 'Radar de présence', 'Il te salue quand tu reviens.'], ['capteurs', "Capteurs d'oreilles", 'Il sent quand tu tournes ses oreilles.']];
 const NOTES = {
-  'Coque': 'Le galet, en une seule pièce. Quatre vis par dessous.', 'Socle': "Il porte tout : haut-parleur, châssis et prise d'alimentation.", 'Anneau lumineux': 'Translucide, éclairé par seize lumières.',
+  'Coque': 'Le galet, en une seule pièce. Quatre vis par dessous.', 'Socle': "Il porte tout : haut-parleur, châssis et prise d'alimentation.", 'Anneau lumineux': 'Translucide, éclairé par douze lumières.',
   'Châssis': "Il tient les moteurs, l'ESP32 et les axes d'oreilles.", 'Plateau des capteurs': "Il place un capteur d'angle face à chaque axe.", 'Support du ventre': "Il porte les trois lumières du ventre et l'ampli.",
   'Queue': 'Une seule vis, par dedans.', 'Nez': 'Translucide, une lumière derrière.', "Œil lumineux": 'Translucide, une lumière derrière. La version sans écran.',
   'Oreille': 'Une vis M3 au centre. Elle peut se tourner à la main sans forcer le moteur.', "Cœur de l'oreille": "Un creux d'une autre couleur, à coller.", 'Cache-vis': "Il cache la vis de l'oreille.",
@@ -111,7 +111,7 @@ ground.rotation.x = -Math.PI / 2, ground.receiveShadow = true, scene.add(ground)
 // ── Les matières ──
 const halo = {px: {value: Array.from({length: HALO}, () => new T.Vector3())}, day: {value: 1}, seen: {value: 1}};
 const MIX = `uniform vec3 px[${HALO}];
-vec3 around(vec2 p){float a=atan(p.x,-p.y)/6.2831853*${HALO}.;vec3 c=vec3(0.);for(int i=0;i<${HALO};i++){float d=a-float(i);d-=${HALO}.*floor(d/${HALO}.+.5);c+=px[i]*exp(-d*d*1.3);}return min(c,vec3(1.));}`;
+vec3 around(vec2 p){float a=degrees(atan(p.x,-p.y));vec3 c=vec3(0.);for(int i=0;i<${HALO};i++){float d=(a-140.)/23.6+float(i)+.5;c+=px[i]*exp(-d*d*1.3);}return min(c,vec3(1.));}`;
 const shader = (vertexShader, fragmentShader, uniforms, more) => new T.ShaderMaterial({vertexShader, fragmentShader, uniforms, ...more});
 const belly = {value: [0, 1, 2].map(() => new T.Vector3())}, sheer = {value: 1};
 const glowing = m => (m.onBeforeCompile = s => {   // le ventre brille à travers la paroi

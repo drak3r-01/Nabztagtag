@@ -412,7 +412,7 @@ def components():
     out["micro"] = rod_y(7, FACE_Y + 2.6, FACE_Y + 6, 0, FACE_Z + 21.5)
     out["ampli"] = box(-9, 9, -37.4, -31, 19, 38)
     out["lumières du ventre"] = box(-30, 30, -42.4, -40, 43, 53)
-    out["radar de présence"] = box(-17.5, 17.5, -37.4, -34.5, 51, 58)
+    out["radar de présence"] = box(-11, 11, -37.4, -34, 42, 58)
     out["touche"] = box(-7.5, 7.5, -5.5, 5.5, 145, 147.2)
     out["carte d'alimentation"] = box(7, 22.5, 25.3, 27, 28, 62) + rod_y(5, 27, 40, 14.5, 38)
     out["prise"] = box(SOCKET_X - 6.8, SOCKET_X + 6.8, 32, 41, 4.7, 6.2)
