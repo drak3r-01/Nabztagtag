@@ -45,10 +45,12 @@ Les trois visages (deux écrans, un écran, sans écran) ont les mêmes vis : tu
 ## 2. Mesurer, puis imprimer
 
 1. Mesure tes composants au pied à coulisse et compare avec le haut de [`3d/luno.py`](3d/luno.py), partie « À MESURER ». Les cartes d'un même nom changent d'un vendeur à l'autre. Si une cote diffère de plus de 0,3 mm, corrige-la puis relance :
-   ```sh
-   pip install manifold3d numpy
-   python3 luno.py        # refait les STL et dit si quelque chose se touche
-   ```
+
+    ```sh
+    pip install manifold3d numpy
+    python3 luno.py        # refait les STL et dit si quelque chose se touche
+    ```
+
 2. Imprime **d'abord `cale-essai`** (moins de 30 minutes). Ses quatre trous essaient l'axe d'oreille, l'axe du moteur, l'aimant et une vis M3. L'axe doit tourner librement, l'aimant entrer à la main en forçant un peu. Trop serré ou trop lâche : change `FIT` et `SLIDE`.
 3. Imprime le reste. Couche de 0,2 mm, 3 parois, remplissage 15 %. Buse de 0,4 mm.
 
@@ -140,6 +142,7 @@ Prends du fil de 0,3 mm² pour le 5 V et le GND. Le 3V3 vient du régulateur de 
 La [simulation](simulation) montre chaque pièce à sa place : mets-la sur « Démonté » et touche une pièce pour lire son nom.
 
 **Les axes d'oreilles**
+
 1. Colle l'aimant au bout de l'axe, au ras. Vérifie avant de coller que le capteur le voit : la page de Luno le dit.
 2. Passe le joint torique dans la gorge de la roue d'oreille, puis enfile la roue sur l'axe, le moyeu fendu vers l'extérieur. Elle doit tourner en forçant un peu : c'est l'embrayage. Elle glisse trop : mets un joint plus serré ou deux tours de ruban sous le joint.
 3. Enfile l'axe par l'extérieur du châssis, puis pousse le clip dans sa rainure, à l'intérieur.
