@@ -39,18 +39,21 @@ Les prix sont des **ordres de grandeur pour des modules génériques, estimés d
 | Pièce | Quantité | Où |
 |---|---|---|
 | Vis M3 × 30, tête cylindrique | 2 | les oreilles |
-| Vis M3 × 20, tête cylindrique | 4 | la coque, par dessous |
+| Vis M3 × 20, tête cylindrique | 4 | le corps, par dessous |
 | Vis M3 × 16, tête cylindrique | 2 | le support du ventre |
 | Vis M3 × 10, tête fraisée | 4 | le châssis sur le socle |
 | Vis M3 × 10, tête cylindrique | 9 | moteurs (4), plateau des capteurs (4), queue (1) |
 | Écrou M3 | 4 | les moteurs |
-| Vis M2,5 × 5, à plastique | 4 | le visage. **Pas plus longues** : elles traverseraient. |
+| Vis M3 × 8, tête fraisée, en **acier** (pas en inox) | 8 | ce que les aimants attirent : visage (4) et calotte (4) |
+| Aimant rond 6 × 2 mm, ordinaire | 8 | visage (4) et calotte (4). Ne les confonds pas avec les deux aimants diamétraux des oreilles |
 | Joint torique 9 × 2 mm | 2 | l'embrayage des oreilles |
 | Colliers de serrage, 2,5 mm de large | une dizaine | cartes et fils |
 | Mousse adhésive double face, colle | un peu | touche, lecteur, radar, lumières |
 | Fil souple : 0,3 mm² pour le 5 V et le GND, 0,1 mm² pour le reste | 3 m et 5 m | |
-| Connecteurs JST-XH ou Dupont | 4 broches et plus | entre la coque et le mécanisme, pour pouvoir l'ouvrir |
-| Filament : corps, accents, noir, translucide | moins de 450 g en tout | voir les réglages dans le guide |
+| Connecteurs JST-XH ou Dupont | 4 broches et plus | entre le mécanisme et le visage, et entre le mécanisme et la calotte, pour pouvoir les retirer |
+| Filament PLA mat clair, pour le corps | 260 g | pas de filament chargé en carbone ou en métal : il gêne le Wi-Fi, les badges et le radar |
+| Filament PETG, pour la mécanique | 120 g | |
+| Filament PLA : accent, noir, translucide | 15 g de chaque | |
 
 ## Outils
 

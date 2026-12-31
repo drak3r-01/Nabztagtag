@@ -15,12 +15,14 @@ both = lambda m: m + flip(m)
 P = {n: v[0] for n, v in PARTS.items()}
 UP, FRONT_Y = 175, -95
 rows = [
-    ("Coque", "corps", "corps", (0, 0, UP), "", P["coque"]()),
+    ("Corps", "corps", "corps", (0, 0, UP), "", P["corps"]()),
+    ("Calotte", "corps", "corps", (0, 0, UP + 62), "", P["calotte"]()),
     ("Socle", "corps", "corps", (0, 0, -55), "", P["socle"]()),
     ("Anneau lumineux", "halo", "corps", (0, 0, -30), "", P["anneau-lumineux"]()),
     ("Châssis", "interne", "corps", (0, 0, 0), "", P["chassis"]()),
     ("Plateau des capteurs", "interne", "corps", (0, 0, 45), "", P["plateau-capteurs"]()),
     ("Support du ventre", "interne", "corps", (0, -60, 0), "", P["support-ventre"]()),
+    ("Rehausse du lecteur", "interne", "corps", (0, 0, 62), "badges", P["rehausse-lecteur"]()),
     ("Queue", "accent", "corps", (0, 45, UP), "", P["queue"]()),
     ("Nez", "nez", "corps", (0, FRONT_Y - 14, UP), "", P["nez"]()),
     ("Visage deux écrans", "noir", "corps", (0, FRONT_Y, UP), "ecrans2", P["visage-deux-ecrans"]()),
@@ -55,12 +57,12 @@ add("Écran large ST7789", (0, FRONT_Y + 38, UP), "ecran1", (BLACK, box(-22, 22,
 add("ESP32-S3", (0, 62, 0), "", (BLACK, box(-23.8, 4.2, 33.5, 35.1, 15, 78)), (STEEL, box(-18.8, -.8, 35.1, 38.3, 52, 71)), (STEEL, both(box(4, 13, 35.1, 38.3, 13.8, 21)).translate([-9.8, 0, 0])),
     (BLACK, both(box(11.5, 14, 26.5, 33.5, 18, 74)).translate([-9.8, 0, 0])), (YELLOW, pins(-22.8, 2.4, 35.1, 36, 19, 73)))
 add("Haut-parleur", (0, 0, -22), "son", (STEEL, cyl(20, 4).translate([0, 0, 3]) + cyl(12, 12, 17).translate([0, 0, 7])), (BLACK, cyl(11, 4).translate([0, 0, 19])))
-add("Ampli MAX98357A", (0, -40, 0), "son", (PURPLE, box(-9, 9, -36, -34.4, 19, 38)), (BLACK, box(-2.5, 2.5, -34.4, -33.4, 27, 32)), (BLUE, box(-6, 6, -34.4, -31, 32.5, 37.5)))
+add("Ampli MAX98357A", (0, -40, 0), "son", (PURPLE, box(-22, -4, -36, -34.4, 19, 38)), (BLACK, box(-15.5, -10.5, -34.4, -33.4, 27, 32)), (BLUE, box(-19, -7, -34.4, -31, 32.5, 37.5)))
 add("Lumières du ventre", (0, -78, 0), "", (WHITE, box(-30, 30, -40.4, -40, 43, 53)), (YELLOW, total([box(x - 2.5, x + 2.5, -42, -40.4, 45.5, 50.5) for x in (-22, 0, 22)])))
 add("Micro INMP441", (0, FRONT_Y + 45, UP), "micro", (PURPLE, rod_y(7, FACE_Y + 2.6, FACE_Y + 4.2, 0, FACE_Z + 21.5)), (STEEL, box(-2, 2, FACE_Y + 4.2, FACE_Y + 5.4, FACE_Z + 19, FACE_Z + 24)))
-add("Lecteur de badges PN532", (0, 0, 80), "badges", (RED, box(-21.5, 21.5, -18, 23, 131.5, 133.1)), (BLACK, box(-4, 4, 0, 8, 133.1, 134.3)))
-add("Radar de présence LD2410C", (0, -40, 0), "presence", (GREEN, box(-11, 11, -37.4, -36, 42, 58)), (BLACK, box(-3, 3, -36, -34.8, 47, 53)))
-add("Touche TTP223", (0, 0, UP - 32), "", (RED, box(-7.5, 7.5, -5.5, 5.5, 145.6, 147.2)))
+add("Lecteur de badges PN532", (0, 0, 80), "badges", (RED, box(-21.5, 21.5, -18, 23, 139.1, 140.7)), (BLACK, box(-4, 4, 0, 8, 140.7, 141.9)))
+add("Radar de présence LD2410C", (0, -40, 0), "presence", (GREEN, box(9, 25, -37.4, -36, 19, 41)), (BLACK, box(14, 20, -36, -34.8, 27, 33)))
+add("Touche TTP223", (0, 0, UP + 40), "", (RED, touch_place(box(-7.5, 7.5, -5.5, 5.5, -1.8, -.2))))
 add("Carte d'alimentation", (34, 40, 0), "", (GREEN, box(7, 22.5, 25.4, 27, 28, 62)), (BLUE, rod_y(5, 27, 39, 14.5, 38)), (BLACK, box(10, 19, 27, 30, 48, 55)))
 add("Prise USB-C", (0, 45, -20), "", (BLACK, box(SOCKET_X - 6.8, SOCKET_X + 6.8, 32, 41, 4.7, 6.2)), (STEEL, box(SOCKET_X - 4.5, SOCKET_X + 4.5, 36, 43, 6.3, 9.6)))
 

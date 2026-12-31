@@ -77,16 +77,16 @@ const keep = () => { try { localStorage.luno = JSON.stringify(o); } catch {} };
 const MODS = [['micro', 'Micro', 'Tu lui parles en gardant la main sur sa tête.'], ['son', 'Haut-parleur', 'Voix, musique, radio et petits sons.'], ['badges', 'Lecteur de badges', 'Un badge posé sur la tête lance une action.'],
   ['presence', 'Radar de présence', 'Il te salue quand tu reviens.'], ['capteurs', "Capteurs d'oreilles", 'Il sent quand tu tournes ses oreilles.']];
 const NOTES = {
-  'Coque': 'Le galet, en une seule pièce. Quatre vis par dessous.', 'Socle': "Il porte tout : haut-parleur, châssis et prise d'alimentation.", 'Anneau lumineux': 'Translucide, éclairé par douze lumières.',
-  'Châssis': "Il tient les moteurs, l'ESP32 et les axes d'oreilles.", 'Plateau des capteurs': "Il place un capteur d'angle face à chaque axe.", 'Support du ventre': "Il porte les trois lumières du ventre et l'ampli.",
+  'Corps': 'Un tube ouvert en haut et en bas, imprimé sans support. Quatre vis par dessous.', 'Calotte': 'Elle tient par quatre petits aimants. On la retire à la main pour atteindre la touche, le lecteur et les fils.', 'Rehausse du lecteur': 'Elle rapproche le lecteur du crâne et l’éloigne du métal des moteurs.', 'Socle': "Il porte tout : haut-parleur, châssis et prise d'alimentation.", 'Anneau lumineux': 'Translucide, éclairé par douze lumières.',
+  'Châssis': "Il tient les moteurs, l'ESP32 et les axes d'oreilles.", 'Plateau des capteurs': "Il place un capteur d'angle face à chaque axe.", 'Support du ventre': "Il porte les trois lumières du ventre, l'ampli et le radar.",
   'Queue': 'Une seule vis, par dedans.', 'Nez': 'Translucide, une lumière derrière.', "Œil lumineux": 'Translucide, une lumière derrière. La version sans écran.',
-  'Oreille': 'Une vis M3 au centre. Elle peut se tourner à la main sans forcer le moteur.', "Cœur de l'oreille": "Un creux d'une autre couleur, à coller.", 'Cache-vis': "Il cache la vis de l'oreille.",
+  'Oreille': 'Une vis M3 au centre. Elle peut se tourner à la main sans forcer le moteur.', "Cœur de l'oreille": "Imprimé dans l'oreille, d'une autre couleur.", 'Cache-vis': "Il cache la vis de l'oreille.",
   "Axe d'oreille": "Il traverse le châssis et porte l'aimant au bout.", "Clip d'axe": "Il empêche l'axe de sortir.", "Roue d'oreille": 'Son moyeu fendu serre l’axe : il glisse si on tourne l’oreille.', 'Aimant du capteur': 'Il tourne devant le capteur, sans contact.',
   'Moteur 28BYJ-48': 'Un petit moteur pas à pas de 5 V, un par oreille.', 'Roue du moteur': '30 dents, contre 20 sur l’oreille.', 'Carte moteur ULN2003': "Elle donne leur courant aux bobines du moteur.", "Capteur d'angle AS5600": "Il sait où est l'oreille, à moins d'un degré près.",
   'Écran rond GC9A01': 'Un œil par écran, 240 points de large.', 'Écran large ST7789': 'Les deux yeux sur un seul écran.', 'ESP32-S3': 'Le cerveau, avec le Wi-Fi. Modèle N16R8.', 'Haut-parleur': '40 mm, 3 W, il souffle par la grille du dessous.',
-  'Ampli MAX98357A': 'Il reçoit le son en numérique et pousse le haut-parleur.', 'Lumières du ventre': 'Elles brillent à travers la paroi, plus fine ici.', 'Micro INMP441': 'Derrière un petit trou, en haut du visage.', 'Lecteur de badges PN532': 'Sous le crâne : il lit à travers la coque.',
-  'Radar de présence LD2410C': 'Il sent quelqu’un, même immobile, à travers la coque.', 'Touche TTP223': 'Sous le crâne : elle sent la main à travers le plastique.', "Carte d'alimentation": 'Le condensateur et l’adaptateur de signal des lumières.', 'Prise USB-C': "L'alimentation : 5 V, 3 A."};
-for (const k of ['deux écrans', 'un écran', 'sans écran']) NOTES['Visage ' + k] = 'Noir, quatre petites vis. Les trois visages sont interchangeables.';
+  'Ampli MAX98357A': 'Il reçoit le son en numérique et pousse le haut-parleur.', 'Lumières du ventre': 'Elles brillent à travers la paroi, plus fine ici.', 'Micro INMP441': 'Derrière un petit trou, en haut du visage.', 'Lecteur de badges PN532': 'Sous le crâne : il lit à travers le plastique.',
+  'Radar de présence LD2410C': 'Il sent quelqu’un, même immobile, à travers le plastique.', 'Touche TTP223': 'Dans la calotte : elle sent la main à travers le plastique.', "Carte d'alimentation": 'Le condensateur et l’adaptateur de signal des lumières.', 'Prise USB-C': "L'alimentation : 5 V, 3 A."};
+for (const k of ['deux écrans', 'un écran', 'sans écran']) NOTES['Visage ' + k] = 'Il tient par quatre petits aimants et se retire à la main. Les trois visages sont interchangeables.';
 
 // ── La scène ──
 const canvas = $('view'), renderer = new T.WebGLRenderer({canvas, antialias: true, alpha: true});
@@ -382,7 +382,7 @@ const cam = {yaw: .42, pitch: .16, zoom: 1, to: 0};
 function place() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) renderer.setSize(w, h, false), camera.aspect = w / h, camera.updateProjectionMatrix();
-  const aim = .9 + apart * .75, tall = 3.15 + apart * 2.4, wide = 2.05 + apart * 1.1, f = Math.tan(13 * Math.PI / 180) * 2;
+  const aim = .9 + apart * 1.05, tall = 3.15 + apart * 3, wide = 2.05 + apart * 1.1, f = Math.tan(13 * Math.PI / 180) * 2;
   const d = Math.max(tall / f, wide / f / camera.aspect) / cam.zoom, c = Math.cos(cam.pitch);
   camera.position.set(Math.sin(cam.yaw) * c * d, aim + Math.sin(cam.pitch) * d, Math.cos(cam.yaw) * c * d), camera.far = d + 12, camera.updateProjectionMatrix(), camera.lookAt(0, aim, 0);
 }

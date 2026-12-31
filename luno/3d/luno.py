@@ -25,8 +25,11 @@ ROUND = (32.4, 38.0)    # écran rond : partie visible, plus grand diamètre du 
 WIDE = (42.7, 22.7, 51.2, 27.3)  # écran large : partie visible, puis circuit
 MIC = 14.0              # carte ronde du micro
 USB = (9.2, 3.4)        # prise USB-C
-# ───────────── Jeux d'impression ─────────────
-FIT, SLIDE = 0.15, 0.3  # emmanché ; qui coulisse
+CLICK = (6.0, 2.0)      # diamètre et épaisseur des huit petits aimants de fermeture
+# ───────────── Jeux d'impression : « cale-essai » dit lesquels prendre ─────────────
+FIT, SLIDE = 0.15, 0.3  # emmanché ; qui coulisse (sur le diamètre, pour l'axe d'oreille)
+MOTOR_FIT = 0.2         # l'axe du moteur dans sa roue, sur le diamètre
+MAGNET_FIT = 0.16       # l'aimant dans l'axe, sur le diamètre
 SCREW = 2.6             # avant-trou d'une vis M3 qui taille le plastique
 # ───────────── La forme ─────────────
 A, B, N = 60.0, 54.0, 3.3               # demi-largeur, demi-profondeur, rondeur
@@ -42,6 +45,7 @@ GEAR_GAP = sum(TEETH) / 2 + 0.15
 MOTOR_Z = EAR_Z - GEAR_GAP
 BOSS = (36.5, 32.5)     # les quatre vis qui tiennent la coque
 SHAFT_IN, SHAFT_OUT = 5.6, 52.0
+SEAM = 134.0            # où la calotte se pose sur le corps
 EAR_IN, EAR_THICK = 61.5, 9.0
 SOCKET_X = 18.0         # prise d'alimentation, à l'arrière
 
@@ -86,24 +90,47 @@ def face(grow, y0, y1, grow1=None):
     return Manifold.hull_points(np.array(out))
 
 
-CORNERS = [(x, FACE_Z + z) for x in (-35.5, 35.5) for z in (-23.5, 23.5)]  # les vis du visage
+CORNERS = [(-35.5, FACE_Z - 23.5), (35.5, FACE_Z - 23.5), (-36.5, FACE_Z + 16), (36.5, FACE_Z + 16)]  # les aimants du visage
+CROWN = [(x, y) for x in (-33, 33) for y in (-27, 27)]                    # ceux de la calotte
 
 
-def coque():
+def bouchon(grow, y0, y1):
+    """Le visage : son bord du haut rentre à 45°, pour que la niche s'imprime sans support et le guide."""
+    low = face(grow, y0, y1) ^ face(grow, y0, y1).translate([0, 0, y0 - y1])
+    return Manifold.hull(face(grow, y0, y0 + .01) + (low ^ box(-99, 99, y1 - .01, y1 + 1, 0, 200)))
+
+
+def touch_place(m): return m.rotate([19, 0, 0]).translate([0, -27, 145.5])
+
+
+def click(at, seat=False):
+    """Le logement d'un aimant, ou d'une tête de vis fraisée en acier qui l'attire. Vers le bas."""
+    x, y, z = at
+    if seat: return cyl(1.7, 1.75, 3.15).translate([x, y, z - 1.75]) + cyl(SCREW / 2, 9, n=24).translate([x, y, z - 9]) + cyl(3.15, 1).translate([x, y, z])
+    return cyl(CLICK[0] / 2 + .1, CLICK[1] + .15).translate([x, y, z])
+
+
+def toute_la_coque():
     back = FACE_Y + 3.5                                   # où s'appuie le visage
-    body = shell() - (shell(WALL, FLOOR - 1) - face(3.4, -80, back + WALL) - face(3.4, FACE_Y + WALL, -80, 31.5))   # le même évasement, une épaisseur de paroi plus loin
-    body -= face(SLIDE, FACE_Y - .01, back) + face(SLIDE, FACE_Y, -80, SLIDE + 26)   # la niche et son bord évasé
-    opening = face(-3, back - 1, back + WALL + 1)
+    body = shell() - (shell(WALL, FLOOR - 1) - face(3.4, -80, back + WALL) - face(3.4, back + WALL, -80, 45.7))       # le même évasement, plus loin : rien ne pend dedans
+    body -= bouchon(SLIDE, FACE_Y - .01, back) + face(SLIDE, FACE_Y, -80, SLIDE + 36)                             # la niche et son bord, évasé à plus de 45°
+    # L'ouverture a un toit à 45° : seulement 37 mm à franchir dans le vide.
+    roof = CrossSection([np.array([(-60, -60), (60, -60), (60, -12.5), (18.5, 29), (-18.5, 29), (-60, -12.5)])])
+    opening = face(-3, back - 1, back + WALL + 1) ^ plug(roof, FACE_Z, back - 1, back + WALL + 1)
+    seats = []
     for x, z in CORNERS:
-        opening -= rod_y(5.2, back - 2, back + WALL + 2, x, z)
-    body -= opening
+        seats.append(Manifold.hull(rod_y(4.6, back + .5, back + 6.5, x, z) + rod_y(1, back + 1, back + 1.5, x + math.copysign(6, x), z - 11)))
+    body = body - opening + (total(seats) ^ shell(.5))
     for x, z in CORNERS:
-        body -= rod_y(1.4, back - 2, back + WALL + 2, x, z)                          # M2,5
+        body -= rod_y(3.15, back - 1, back + .01, x, z) + rod_y(3.15, back, back + 1.75, x, z, 1.7) + rod_y(SCREW / 2, back, back + 9, x, z, n=24)
     for side in (-1, 1):
         body -= rod_x(EAR_HOLE / 2, 40, 70, 0, EAR_Z).rotate([0, 0, 0 if side > 0 else 180])
     body -= rod_y(1.7, 40, 70, 0, 36)                                                # la queue
     # Sur le ventre, la paroi s'amincit pour laisser passer la lumière.
-    body -= shell(1.1) ^ box(-33, 33, -70, -30, 38, 53.5)
+    ramp = np.array([(x, y, z) for x in (-33, 33) for y, z in ((-52.8, 38), (-52.8, 51.9), (-47, 57.7), (-47, 38))])
+    body -= shell(1.1) ^ (box(-33, 33, -70, -52, 38, 52) + Manifold.hull_points(ramp))
+    body -= touch_place(box(-8.3, 8.3, -6.3, 6.3, -12, 0))                            # la touche : 1,8 mm de plastique devant elle
+    body -= (shell(-1) - shell(.5)) ^ box(-99, 99, -99, 99, SEAM - .4, SEAM + .4)       # un fin trait souligne le joint de la calotte
     posts = []
     for x in (-1, 1):
         for y in (-1, 1):
@@ -112,6 +139,28 @@ def coque():
             web = web.translate([x * BOSS[0], y * BOSS[1], 0]) ^ shell(.5)
             posts.append(p + web - cyl(SCREW / 2, 16).translate([x * BOSS[0], y * BOSS[1], FLOOR - 1]))
     return body + total(posts)
+
+
+def corps():
+    """Un tube ouvert en haut et en bas : il s'imprime debout, sans support."""
+    lip = shell(1.3) - shell(WALL)
+    body = toute_la_coque()
+    p = (body ^ box(-99, 99, -99, 99, 0, SEAM)) + (lip ^ box(-99, 99, -99, 99, SEAM - .5, SEAM + 3) ^ body) - total([cyl(5, 9).translate([x, y, SEAM]) for x, y in CROWN])
+    for x, y in CROWN:
+        out = 14 * np.array([x, y]) / math.hypot(x, y)
+        seat = Manifold.hull(cyl(4.6, 8).translate([x, y, SEAM - 8]) + cyl(4.6, 8).translate([x + out[0], y + out[1], SEAM - 8]) + cyl(1, 1).translate([x + out[0], y + out[1], SEAM - 28]))
+        p += seat ^ shell(.5) ^ box(-99, 99, -99, 99, 0, SEAM)
+        p -= click((x, y, SEAM), True)
+    return p
+
+
+def calotte():
+    p = toute_la_coque() ^ box(-99, 99, -99, 99, SEAM, 200)
+    p -= (shell(1.05) - shell(WALL + 9)) ^ box(-99, 99, -99, 99, SEAM - 1, SEAM + 3.3)
+    for x, y in CROWN:
+        p += cyl(4.6, 14).translate([x, y, SEAM + .15]) ^ shell(.5)
+        p -= click((x, y, SEAM + .15))
+    return p
 
 
 def nose_hole(grow=0.0):
@@ -129,11 +178,11 @@ def plug(section, z, y0, y1):
 
 def visage(kind):
     y0, y1 = FACE_Y, FACE_Y + 3.5
-    p = face(-1.2, y0, y0 + 1.2, 0) + face(0, y0 + 1.2, y1)
+    p = bouchon(0, y0, y1) ^ (face(-1.2, y0, y0 + 1.2, 0) + face(0, y0 + 1.2, y1))
     p -= plug(nose_hole(FIT), FACE_Z + NOSE, y0 - 1, y1 + 1) + plug(nose_hole(1.4), FACE_Z + NOSE, y1 - 1.2, y1 + 1)
     p -= rod_y(1, y0 - 1, y1 + 1, 0, FACE_Z + 21.5, n=24) + rod_y(MIC / 2 + SLIDE, y1 - 1, y1 + 1, 0, FACE_Z + 21.5)
     for x, z in CORNERS:
-        p -= rod_y(1.05, y0 + .9, y1 + 1, x, z, n=24)
+        p -= rod_y(CLICK[0] / 2 + .1, y1 - CLICK[1] - .15, y1 + 1, x, z)
     for side in (-1, 1):
         if kind == "deux-ecrans":
             r = ROUND[0] / 2 + .4
@@ -146,7 +195,7 @@ def visage(kind):
         w, h, pw, ph = WIDE
         p -= box(-w / 2 - .4, w / 2 + .4, y0 - 1, y1 + 1, FACE_Z - h / 2 - .4, FACE_Z + h / 2 + .4)
         p -= box(-pw / 2 - .3, pw / 2 + .3, y1 - 1.7, y1 + 1, FACE_Z - ph / 2 - .3, FACE_Z + ph / 2 + .3) + box(-6, 6, y1 - 1, y1 + 1, FACE_Z + ph / 2, FACE_Z + 18)
-    return p
+    return p - rod_x(2, -6, 6, y1, FACE_Z - FACE_B)                                             # de quoi glisser un ongle
 
 
 def pill(grow=0.0):
@@ -191,13 +240,18 @@ HEART = leaf(72, 4, 8.6, 4.8, 21)
 def coeur():
     less = [(z, r - .2) for z, r in HEART]
     return Manifold.hull_points(np.array(petal(less, EAR_IN + EAR_THICK - 1.6) + petal(less, EAR_IN + EAR_THICK + .3))).translate([0, 0, EAR_Z])
+def coeur_integre():  # imprimé avec l'oreille, d'une autre couleur : rien à coller
+    x1 = EAR_IN + EAR_THICK
+    return Manifold.hull_points(np.array(petal(HEART, x1 - 1.6) + petal(HEART, x1))).translate([0, 0, EAR_Z])
+
+
 def pastille(): return rod_x(6, EAR_IN + EAR_THICK - 1.6, EAR_IN + EAR_THICK + .3, 0, EAR_Z)
 
 
 def axe():
     p = rod_x(4, SHAFT_IN, SHAFT_OUT - 5)
     p += along_x(cyl(4, 2.5, 6.5)).translate([SHAFT_OUT - 10.5, 0, 0]) + rod_x(6.5, SHAFT_OUT - 8, SHAFT_OUT)
-    p -= rod_x(MAGNET[0] / 2 + .08, SHAFT_IN - 1, SHAFT_IN + MAGNET[1])
+    p -= rod_x((MAGNET[0] + MAGNET_FIT) / 2, SHAFT_IN - 1, SHAFT_IN + MAGNET[1])
     p -= along_x(hexagon(7 + FIT, 10)).translate([SHAFT_OUT - 7, 0, 0])
     p -= rod_x(SCREW / 2, 33, SHAFT_OUT, n=24)
     p -= rod_x(5, 11.2, 12.9) - rod_x(3, 11, 13)
@@ -207,6 +261,10 @@ def axe():
 def clip():
     p = rod_x(6.2, 11.35, 12.75) - rod_x(3.05, 11, 13)
     return (p - box(10, 14, -2.6, 2.6, -8, 0)).translate([0, 0, EAR_Z])
+
+
+def motor_axis(fit=MOTOR_FIT):
+    return cyl((MOTOR_AXIS + fit) / 2, 9) ^ box(-9, 9, -(MOTOR_FLAT + fit) / 2, (MOTOR_FLAT + fit) / 2, 0, 9)
 
 
 def gear(teeth, width, turn=0.0):
@@ -239,7 +297,7 @@ def roue_oreille():
 
 def roue_moteur():
     g = gear(TEETH[1], 5.5, math.pi / TEETH[1])
-    axis = cyl(MOTOR_AXIS / 2 + .1, 9) ^ box(-9, 9, -MOTOR_FLAT / 2 - .1, MOTOR_FLAT / 2 + .1, 0, 9)
+    axis = motor_axis()
     g -= axis.translate([0, 0, -1])
     for k in range(5):
         g -= cyl(3, 9, n=36).translate([8.7, 0, -1]).rotate([0, 0, 72 * k])
@@ -260,7 +318,7 @@ def chassis():
         q -= box(20, 30, -10, 12, 30, 58)                                                        # passage des fils
         for z in (22, 63):
             q -= box(20, 30, -16, -12, z, z + 2.4) + box(20, 30, 14, 18, z, z + 2.4)             # colliers
-        q += box(PLATE - 10, PLATE - 2, -20, -12, top - 10, top) + box(PLATE - 10, PLATE - 2, back - 8, back + 1, top - 10, top)
+        q += Manifold.hull(box(PLATE - 10, PLATE - 2, -20, -12, top - 10, top) + box(PLATE - 3, PLATE - 2, -20, -3, top - 10, top)) + box(PLATE - 10, PLATE - 2, back - 8, back + 1, top - 10, top)
         q -= cyl(SCREW / 2, 12, n=24).translate([PLATE - 6, -16, top - 9]) + cyl(SCREW / 2, 12, n=24).translate([PLATE - 6, back - 4, top - 9])
         for y in (-14, 16):
             q -= cyl(SCREW / 2, 9, n=24).translate([31, y, 2])
@@ -290,6 +348,10 @@ def plateau():
     return p
 
 
+def rehausse():  # un cadre léger : le lecteur de badges passe à 1 cm du sommet, loin des moteurs
+    return box(-21, 21, -17.5, 22.5, 131.1, 139) - box(-18.6, 18.6, -15.1, 20.1, 131, 140) - box(-12, 12, -30, 40, 131, 137)
+
+
 def support_ventre():
     p = box(-31, 31, -40, -37.6, 13.2, 60) + box(-31, 31, -38, -22, 13.2, 17)
     for x in (-29.8, 29.8):
@@ -298,10 +360,10 @@ def support_ventre():
         p -= cyl(SCREW / 2, 9, n=24).translate([x, -26, 12])
     for x in (-22, 0, 22):
         p -= box(x - 7, x - 5, -42, -36, 44, 52) + box(x + 5, x + 7, -42, -36, 44, 52)          # les fils des lumières
-    for x in (-14, 14):
+    for x in (-26.4, .4):                                                                        # l'ampli, par deux colliers
         for z in (21, 37):
-            p -= box(x - 2, x + 2, -42, -36, z, z + 2.4)
-    return p
+            p -= box(x - 1.6, x + 1.6, -42, -36, z, z + 2.4)
+    return p - box(10.5, 23.5, -42, -36, 20.5, 39.5)                                             # la fenêtre du radar
 
 
 def socle():
@@ -342,34 +404,54 @@ def queue():
 
 
 def cale():  # à imprimer d'abord : les ajustements qui comptent, en vingt minutes
-    p = box(0, 46, 0, 16, 0, 5) - cyl(4 + SLIDE / 2, 9).translate([8, 8, -1])
-    p -= (cyl(MOTOR_AXIS / 2 + .1, 9) ^ box(-9, 9, -MOTOR_FLAT / 2 - .1, MOTOR_FLAT / 2 + .1, 0, 9)).translate([20, 8, -1])
-    return p - cyl(MAGNET[0] / 2 + .08, 9).translate([31, 8, 5 - MAGNET[1]]) - cyl(SCREW / 2, 9, n=24).translate([41, 8, -1])
+    """Trois tailles de chaque trou, de la plus serrée (un point) à la plus lâche (trois points)."""
+    p = box(0, 58, 0, 40, 0, 5) + box(0, 58, 40, 52, 0, 17)
+    for i, d in enumerate((-1, 0, 1)):
+        x = 10 + 19 * i
+        p -= rod_y((8 + SLIDE + .1 * d) / 2, 30, 60, x, 9.5)                          # l'axe d'oreille, couché comme dans le châssis
+        p -= motor_axis(MOTOR_FIT + .1 * d).translate([x, 33, -1])
+        p -= cyl((MAGNET[0] + MAGNET_FIT + .08 * d) / 2, 9).translate([x, 22, 5 - MAGNET[1]])
+        p -= cyl((SCREW + .1 * d) / 2, 9, n=24).translate([x, 12, -1])
+        for k in range(i + 1):
+            p -= cyl(.8, 2, n=24).translate([x - 1.4 * i + 2.8 * k, 4, 4.2])
+    return p
+
+
+def cale_ecran():  # le tour d'un écran rond, pour l'essayer avant d'imprimer tout le visage
+    return visage("deux-ecrans") ^ rod_y(21.5, -60, -30, EYE_X, FACE_Z) - rod_y(1, -60, -30, 0, 0)
+
+
+def cale_prise():  # le logement de la prise USB-C, seul
+    return socle() ^ box(SOCKET_X - 9, SOCKET_X + 9, 30.9, 60, 0, 20)
 
 
 flip = lambda m: m.mirror([1, 0, 0])
 BED = {"debout": [0, 0, 0], "couché": [90, 0, 0], "face": [-90, 0, 0], "dehors": [0, 90, 0], "dedans": [0, -90, 0], "tête en bas": [180, 0, 0]}
 # nom : (pièce, nombre, couleur, pose sur le plateau, supports, quand)
 PARTS = {
-    "coque": (coque, 1, "corps", "debout", "oui, à l'intérieur et sous la niche du visage", "toujours"),
+    "corps": (corps, 1, "corps", "debout", "non", "toujours"),
+    "calotte": (calotte, 1, "corps", "debout", "oui, à l'intérieur seulement", "toujours"),
     "socle": (socle, 1, "corps", "debout", "non", "toujours"),
     "anneau-lumineux": (anneau, 1, "translucide", "debout", "non", "toujours"),
-    "chassis": (chassis, 1, "au choix", "couché", "non", "toujours"),
+    "chassis": (chassis, 1, "au choix", "face", "non", "toujours"),
     "plateau-capteurs": (plateau, 1, "au choix", "tête en bas", "non", "toujours"),
-    "support-ventre": (support_ventre, 1, "au choix", "face", "non", "toujours"),
+    "support-ventre": (support_ventre, 1, "au choix", "couché", "non", "toujours"),
     "oreille": (oreille, 2, "corps", "dehors", "non", "toujours"),
-    "coeur-oreille": (coeur, 2, "accent", "dedans", "non", "toujours"),
+    "coeur-oreille": (coeur, 2, "accent", "dedans", "non", "sauf avec le 3MF, où il est imprimé dans l'oreille"),
     "pastille-oreille": (pastille, 2, "accent", "dedans", "non", "toujours"),
-    "axe-oreille": (axe, 2, "au choix", "dedans", "non", "toujours"),
+    "axe-oreille": (axe, 2, "au choix", "dehors", "non", "toujours"),
     "clip-axe": (clip, 2, "au choix", "dedans", "non", "toujours"),
     "roue-oreille": (roue_oreille, 2, "au choix", "dedans", "non", "toujours"),
     "roue-moteur": (roue_moteur, 2, "au choix", "dedans", "non", "toujours"),
     "queue": (queue, 1, "accent", "face", "oui, un peu", "toujours"),
-    "nez": (nez, 1, "translucide", "couché", "non", "toujours"),
-    "visage-simple": (lambda: visage("simple"), 1, "noir", "face", "non", "sans écran"),
-    "oeil-simple": (oeil, 2, "translucide", "couché", "non", "sans écran"),
-    "visage-un-ecran": (lambda: visage("un-ecran"), 1, "noir", "face", "non", "un écran large"),
-    "visage-deux-ecrans": (lambda: visage("deux-ecrans"), 1, "noir", "face", "non", "deux écrans ronds"),
+    "nez": (nez, 1, "translucide", "face", "non", "toujours"),
+    "visage-simple": (lambda: visage("simple"), 1, "noir", "couché", "non", "sans écran"),
+    "oeil-simple": (oeil, 2, "translucide", "face", "non", "sans écran"),
+    "visage-un-ecran": (lambda: visage("un-ecran"), 1, "noir", "couché", "non", "un écran large"),
+    "visage-deux-ecrans": (lambda: visage("deux-ecrans"), 1, "noir", "couché", "non", "deux écrans ronds"),
+    "rehausse-lecteur": (rehausse, 1, "au choix", "debout", "non", "avec le lecteur de badges"),
+    "cale-ecran": (cale_ecran, 1, "au choix", "couché", "non", "à imprimer en premier, avec deux écrans"),
+    "cale-prise": (cale_prise, 1, "au choix", "debout", "non", "à imprimer en premier"),
     "cale-essai": (cale, 1, "au choix", "debout", "non", "à imprimer en premier"),
 }
 
@@ -405,21 +487,24 @@ def components():
             out[f"{n} {name}"] = c if side > 0 else flip(c)
     out["ESP32"] = box(-24, 4.4, 25.2, 47, 15, 85)
     out["haut-parleur"] = cyl(SPEAKER[0] / 2, SPEAKER[1]).translate([0, 0, 3])
-    out["lecteur NFC"] = box(-21.5, 21.5, -18, 23, 131.5, 137)
+    out["lecteur NFC"] = box(-21.5, 21.5, -18, 23, 139.1, 143.3)
     out["écran gauche"] = rod_y(18.7, FACE_Y + 1.9, FACE_Y + 5, EYE_X, FACE_Z) + box(EYE_X - 9, EYE_X + 9, FACE_Y + 3.6, FACE_Y + 12, FACE_Z - 25.5, FACE_Z)
     out["écran droit"] = flip(out["écran gauche"])
     out["écran large"] = box(-25.6, 25.6, FACE_Y + 3.4, FACE_Y + 5, FACE_Z - 13.6, FACE_Z + 13.6) + box(-22, 22, FACE_Y + 1.9, FACE_Y + 3.5, FACE_Z - 11.8, FACE_Z + 11.8)
     out["micro"] = rod_y(7, FACE_Y + 2.6, FACE_Y + 6, 0, FACE_Z + 21.5)
-    out["ampli"] = box(-9, 9, -37.4, -31, 19, 38)
+    out["ampli"] = box(-22, -4, -37.4, -31, 19, 38)
     out["lumières du ventre"] = box(-30, 30, -42.4, -40, 43, 53)
-    out["radar de présence"] = box(-11, 11, -37.4, -34, 42, 58)
-    out["touche"] = box(-7.5, 7.5, -5.5, 5.5, 145, 147.2)
+    out["radar de présence"] = box(9, 25, -37.4, -34, 19, 41)
+    out["touche"] = touch_place(box(-7.5, 7.5, -5.5, 5.5, -2.2, -.1))
     out["carte d'alimentation"] = box(7, 22.5, 25.3, 27, 28, 62) + rod_y(5, 27, 40, 14.5, 38)
     out["prise"] = box(SOCKET_X - 6.8, SOCKET_X + 6.8, 32, 41, 4.7, 6.2)
     return out
 
 
 FRONT = ("écran gauche", "écran droit", "écran large", "micro", "touche")  # posés sur la coque, pas sur le mécanisme
+
+
+OUTSIDE = ("corps", "calotte", "oreille", "coeur-oreille", "pastille-oreille", "queue", "nez", "visage")
 
 
 def main():
@@ -437,11 +522,18 @@ def main():
         if max(x1 - x0, y1 - y0) > 200 or z1 - z0 > 200: bad.append(f"{name} : plus grande que le plateau")
         flat = shape.slice(0.05).area() if hasattr(shape, "slice") else 99
         if flat < 20: bad.append(f"{name} : ne pose que sur {flat:.0f} mm²")
+        # Ce qui pendrait dans le vide sans supports : pente de plus de 46°, ailleurs que sur le plateau.
+        mesh = shape.to_mesh()
+        tri = mesh.vert_properties[:, :3][mesh.tri_verts]
+        normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        area = np.linalg.norm(normal, axis=1) / 2
+        hang = area[(normal[:, 2] < -1.44 * area) & (tri[:, :, 2].max(1) > .25)].sum()
+        if hang > (950 if name == "oreille" else 600) and "oui" not in _s: bad.append(f"{name} : {hang:.0f} mm² pendent dans le vide, pose « {how} »")
         save(shape, here / "stl" / f"{name}.stl")
     # Tout en place : aucune pièce ne doit en couper une autre.
     solid = {}
     for name, m in made.items():
-        if name == "cale-essai" or name.startswith(("visage-", "oeil")): continue
+        if name.startswith("cale-") or name.startswith(("visage-", "oeil")): continue
         solid[name] = m
         if PARTS[name][1] == 2: solid[name + " (droite)"] = flip(m)
     for kind in ("deux-ecrans", "un-ecran", "simple"):
@@ -456,14 +548,23 @@ def main():
                 v = (everything[a] ^ everything[b]).volume()
                 if v > 1.0: bad.append(f"{kind} : {a} et {b} se touchent ({v:.0f} mm³)")
         if kind == "deux-ecrans": placed = test
-    # La coque descend sur le mécanisme déjà monté.
-    inside = total([v for k, v in placed.items() if k.split(" (")[0] not in ("coque", "oreille", "coeur-oreille", "pastille-oreille", "queue", "nez", "visage")] + [v for k, v in components().items() if k not in FRONT])
-    front = total([placed["coque"], placed["visage"]] + [v for k, v in components().items() if k in FRONT and k != "écran large"])
+    # Le corps descend sur le mécanisme déjà monté, puis le visage entre par l'avant et la calotte par le haut.
+    comps = components()
+    inside = total([v for k, v in placed.items() if k.split(" (")[0] not in OUTSIDE] + [v for k, v in comps.items() if k not in FRONT])
+    kit = total([placed["visage"], placed["nez"]] + [v for k, v in comps.items() if k in FRONT and k not in ("écran large", "touche")])
     for up in (130, 100, 80, 60, 45, 35, 25, 15, 8, 4, 1):
-        v = (front.translate([0, 0, up]) ^ inside).volume()
-        if v > 1: bad.append(f"la coque accroche à {up} mm du bas ({v:.0f} mm³)")
+        for what, v in (("le corps accroche", placed["corps"].translate([0, 0, up]) ^ inside), ("le visage accroche", kit.translate([0, -up, 0]) ^ (inside + placed["corps"])),
+                        ("la calotte accroche", (placed["calotte"] + comps["touche"]).translate([0, 0, up]) ^ (inside + placed["corps"]))):
+            if v.volume() > 1: bad.append(f"{what} à {up} mm ({v.volume():.0f} mm³)")
+    # Les ondes : pas de métal près de l'antenne Wi-Fi, ni entre le crâne et le lecteur, ni devant le radar.
+    metal = {k: v for k, v in components().items() if "écran" not in k and k not in ("ESP32", "lecteur NFC", "radar de présence")}
+    antenna = box(-19, -1, 33.5, 39, 71, 78)
+    for k, v in metal.items():
+        if v.min_gap(antenna, 15) < 12: bad.append(f"{k} : à {v.min_gap(antenna, 15):.0f} mm de l'antenne Wi-Fi, il en faut 12 au moins")
+        for what, zone in (("du lecteur de badges", box(-21, 21, -18, 23, 126, 175)), ("du radar", box(9, 25, -80, -37.5, 19, 41))):
+            if (v ^ zone).volume() > .5: bad.append(f"{k} : dans le champ {what}")
     # Les oreilles font le tour sans rien toucher.
-    around = placed["coque"] + placed["visage"] + placed["queue"]
+    around = placed["corps"] + placed["calotte"] + placed["visage"] + placed["queue"]
     for deg in range(0, 360, 15):
         ear = placed["oreille"].translate([0, 0, -EAR_Z]).rotate([deg, 0, 0]).translate([0, 0, EAR_Z])
         if (ear ^ around).volume() > .5: bad.append(f"l'oreille frotte à {deg}°")

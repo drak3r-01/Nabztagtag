@@ -10,7 +10,8 @@ Luno est un lapin connecté **original** : sa forme, son nom, ses sons et ses lu
 > |---|---|
 > | Le cœur du programme | Essayé avec le vrai serveur sur un Luno émulé : 15 scénarios, de la connexion à la coupure du serveur |
 > | La partie ESP32 | Elle se compile sans erreur. Elle n'a jamais tourné sur une carte |
-> | Les pièces 3D | Calculées : fermées, sans paroi trop fine, elles s'emboîtent sans se toucher, la coque descend, les oreilles font le tour. Jamais imprimées |
+> | Les pièces 3D | Calculées : fermées, sans paroi trop fine, elles s'emboîtent sans se toucher, chaque partie se monte sans accrocher, les oreilles font le tour. Jamais imprimées |
+| Le projet pour la Bambu Lab H2D | Ses 9 plateaux se découpent sans erreur dans OrcaSlicer 2.5.3, avec les réglages officiels de Bambu Lab. Pas ouvert dans Bambu Studio, jamais imprimé |
 > | Le câblage | Comparé automatiquement au programme. Les tensions et les broches viennent des fiches techniques. Jamais branché |
 >
 > Attends-toi donc à quelques retouches. Achète et essaie dans l'ordre du guide : chaque étape vérifie la suivante avant que tu aies tout collé.
@@ -19,6 +20,7 @@ Luno est un lapin connecté **original** : sa forme, son nom, ses sons et ses lu
 
 | | |
 |---|---|
+| [`3d/luno-h2d.3mf`](3d/luno-h2d.3mf) | le projet pour la Bambu Lab H2D : 9 plateaux, réglages compris |
 | [`3d/stl/`](3d/stl) | les pièces, déjà posées comme il faut sur le plateau |
 | [`3d/luno.py`](3d/luno.py) | le dessin, pour changer une cote et tout recalculer |
 | [`cablage/schema.svg`](cablage/schema.svg) | le schéma de câblage (aussi en PDF, PNG, et en tableau dans `branchements.csv`) |
@@ -40,7 +42,7 @@ Seuls l'ESP32, les deux moteurs, la touche et les lumières sont obligatoires. L
 | Radar de présence | il te salue quand tu reviens après 20 minutes d'absence | |
 | Capteurs d'oreilles | il sent qu'on tourne ses oreilles et sait toujours où elles sont | il compte ses pas ; mets ses oreilles droites avant de le brancher |
 
-Les trois visages (deux écrans, un écran, sans écran) ont les mêmes vis : tu peux en changer plus tard.
+Les trois visages (deux écrans, un écran, sans écran) tiennent par les mêmes aimants : tu en changes à la main, sans tournevis.
 
 ## 2. Mesurer, puis imprimer
 
@@ -51,24 +53,74 @@ Les trois visages (deux écrans, un écran, sans écran) ont les mêmes vis : tu
     python3 luno.py        # refait les STL et dit si quelque chose se touche
     ```
 
-2. Imprime **d'abord `cale-essai`** (moins de 30 minutes). Ses quatre trous essaient l'axe d'oreille, l'axe du moteur, l'aimant et une vis M3. L'axe doit tourner librement, l'aimant entrer à la main en forçant un peu. Trop serré ou trop lâche : change `FIT` et `SLIDE`.
-3. Imprime le reste. Couche de 0,2 mm, 3 parois, remplissage 15 %. Buse de 0,4 mm.
+2. Imprime **d'abord le plateau 1**, « Essais ». Il te dit si tes composants entrent, avant les longues impressions.
+
+| Pièce d'essai | Ce qu'elle vérifie | Si ça ne va pas, dans `luno.py` |
+|---|---|---|
+| `cale-essai` | trois tailles de chaque trou, de la plus serrée (un point) à la plus lâche (trois points) : axe d'oreille, axe du moteur, aimant, vis M3 | le trou à deux points est celui des pièces. L'axe doit tourner librement, l'aimant entrer en forçant un peu. Sinon change `SLIDE`, `MOTOR_FIT`, `MAGNET_FIT` ou `SCREW` |
+| `cale-ecran` | un écran rond dans son creux | la taille de l'écran, partie « À MESURER » |
+| `cale-prise` | la prise USB-C dans son logement | `USB` |
+
+3. Imprime le reste.
+
+### Avec une Bambu Lab H2D
+
+Ouvre [`luno-h2d.3mf`](3d/luno-h2d.3mf) dans Bambu Studio. Les pièces sont déjà posées, avec leurs parois, leur remplissage et leurs supports. Associe les cinq filaments à ceux de ton AMS, vérifie que le plateau choisi est le PEI texturé, puis découpe. Si Bambu Studio te signale un fichier d'une version plus récente, mets-le à jour.
+
+![Les neuf plateaux](images/plateaux.jpg)
+
+| Plateau | Filament | Durée | Poids |
+|---|---|---|---|
+| 1 Essais, en premier | PETG | 0 h 50 | 20 g |
+| 2 Mécanique | PETG | 4 h 30 | 96 g |
+| 3 Corps | PLA mat clair | 3 h | 150 g |
+| 4 Socle et calotte | PLA mat clair | 4 h | 72 g |
+| 5 Oreilles et queue | PLA mat clair **et** accent | 1 h 25 | 38 g |
+| 6 Lumières | PLA translucide | 0 h 20 | 10 g |
+| 7a, 7b **ou** 7c Visage | PLA noir | 0 h 25 | 9 à 13 g |
+
+Durées et poids sont calculés par OrcaSlicer. Compte environ 14 h 30 et 400 g pour un lapin. Un seul plateau demande deux couleurs à la fois : le cœur s'imprime dans l'oreille, il n'y a rien à coller.
+
+Les choix, pièce par pièce :
+
+| Pièce | Réglage | Pourquoi |
+|---|---|---|
+| Corps | debout, 3 parois, 15 %, bordure, **sans support** | c'est un tube ouvert, ses pentes tiennent seules |
+| Calotte | couches de 0,12 mm, supports à l'intérieur seulement | un dessus lisse, des traces que personne ne voit. Les creux des aimants restent sans support |
+| Oreilles | 4 parois, 8 % | légères : l'embrayage doit les tenir en l'air |
+| Roues, axes, clips | PETG, 0,12 mm, 100 % | ce sont les pièces qui forcent |
+| Châssis, supports de cartes | PETG, 3 ou 4 parois, 20 à 25 % | les moteurs tiédissent, le PLA ramollit vers 55 °C |
+| Lumières, nez, yeux | translucide, 100 % | un remplissage à trous ferait des ombres |
+
+**Pour ne pas bloquer les signaux**, n'utilise ni filament chargé en carbone ni filament « métal » : le carbone et le métal gênent le Wi-Fi, les badges et le radar. Le PLA et le PETG ordinaires les laissent passer. Les vis et les moteurs sont à 12 mm au moins de l'antenne de l'ESP32, et rien de métallique ne passe devant le lecteur ni devant le radar : `luno.py` le vérifie à chaque calcul.
+
+### Avec une autre imprimante
+
+Prends les STL, déjà posés dans le bon sens. Buse de 0,4 mm, couches de 0,2 mm, et les parois et remplissages du tableau ci-dessus. Il faut un plateau de 180 mm au moins.
 
 | Fichier | Nombre | Couleur | Supports |
 |---|---|---|---|
-| `coque` | 1 | corps | oui, dedans et sous la niche du visage |
-| `socle` | 1 | corps | non |
-| `anneau-lumineux` | 1 | translucide ou blanc | non |
-| `chassis`, `plateau-capteurs`, `support-ventre` | 1 de chaque | au choix | non |
+| `corps`, `socle` | 1 de chaque | corps | non |
+| `calotte` | 1 | corps | oui, à l'intérieur seulement |
+| `anneau-lumineux`, `nez` | 1 de chaque | translucide ou blanc | non |
+| `chassis`, `plateau-capteurs`, `support-ventre` | 1 de chaque | au choix, PETG | non |
+| `rehausse-lecteur`, avec le lecteur de badges | 1 | au choix | non |
+| `axe-oreille`, `clip-axe`, `roue-oreille`, `roue-moteur` | 2 de chaque | au choix, PETG | non |
 | `oreille` | 2 | corps | non |
-| `coeur-oreille`, `pastille-oreille` | 2 de chaque | accent | non |
-| `axe-oreille`, `clip-axe`, `roue-oreille`, `roue-moteur` | 2 de chaque | au choix | non |
+| `coeur-oreille` (à coller), `pastille-oreille` | 2 de chaque | accent | non |
 | `queue` | 1 | accent | un peu |
-| `nez` | 1 | translucide ou blanc | non |
 | `visage-deux-ecrans` **ou** `visage-un-ecran` **ou** `visage-simple` | 1 | noir | non |
 | `oeil-simple`, avec `visage-simple` seulement | 2 | translucide ou blanc | non |
 
-Le PLA suffit pour ce qui se voit. Préfère le PETG pour le châssis et les roues, plus près des moteurs qui chauffent. Un corps clair laisse mieux passer la lumière du ventre. Imprime les axes et les roues en couches de 0,12 mm si tu peux.
+### Les marges prévues
+
+| Endroit | Prévu | Ça marche encore jusqu'à |
+|---|---|---|
+| Axe d'oreille dans le châssis | 0,3 mm de jeu | trop serré : passe un foret de 8 mm à la main |
+| Entre l'aimant et son capteur | 1,3 mm | 3 mm, d'après la fiche du capteur |
+| Entre les deux roues | 0,15 mm de plus que l'exact | environ 0,2 mm d'écart |
+| Entre deux pièces qui s'emboîtent | 0,3 mm de chaque côté, à peu près | un coup de lime si une couche a bavé |
+| Au-dessus de la touche | 1,8 mm de plastique | réglable, voir le dépannage |
 
 ## 3. Installer le programme
 
@@ -151,27 +203,41 @@ La [simulation](simulation) montre chaque pièce à sa place : mets-la sur « D�
 
 4. Glisse les moteurs par l'avant, leur axe vers l'extérieur. Quatre vis M3 × 10 et quatre écrous. Pousse la roue de 30 dents sur l'axe. Les deux roues doivent tourner sans point dur.
 5. Attache les cartes des moteurs sur les flancs avec des colliers, l'ESP32 à l'arrière, prises vers le bas, et la petite carte d'alimentation à côté.
-6. Visse le plateau des capteurs dessus, capteurs vers le bas entre les deux axes. Il doit rester environ 1 mm entre l'aimant et la puce, sans se toucher. Colle le lecteur de badges sur le plateau, à la mousse.
+6. Visse le plateau des capteurs dessus, capteurs vers le bas entre les deux axes. Il doit rester environ 1 mm entre l'aimant et la puce, sans se toucher. Colle la rehausse sur le plateau, puis le lecteur de badges sur la rehausse, à la mousse.
 
 **Le socle**
 
 7. Colle le haut-parleur dans sa cuvette, la membrane vers le bas, et la prise USB-C dans son logement.
 8. Colle les 12 lumières autour de la petite paroi, vers l'extérieur. Pars de la prise, passe par son côté gauche, puis devant, puis son côté droit, et arrête-toi à l'ouverture de l'ESP32.
-9. Pose l'anneau. Visse le châssis (4 vis M3 × 10 fraisées, par dessous), puis le support du ventre (2 vis M3 × 16) avec ses trois lumières en haut, l'ampli et le radar derrière.
+9. Pose l'anneau. Visse le châssis (4 vis M3 × 10 fraisées, par dessous), puis le support du ventre (2 vis M3 × 16) avec ses trois lumières en haut, l'ampli derrière et le radar dans sa fenêtre, sous les lumières.
 
-**La coque**
+**À ce stade, tout le mécanisme est accessible. Branche-le et essaie tout avant de continuer.**
 
-10. Pousse le nez dans le visage par derrière, une goutte de colle, sa lumière derrière lui. Fais de même pour les yeux sans écran.
-11. Pose les écrans et le micro dans leurs creux. Le petit trou du micro doit tomber en face du trou du visage.
-12. Visse le visage par l'intérieur de la coque : 4 vis M2,5 × 5.
-13. Colle la touche à plat contre le sommet, à l'intérieur. Aucun vide entre elle et le plastique.
-14. Visse la queue par l'intérieur.
+**Les aimants et leurs vis**
 
-**Fermer**
+Le visage et la calotte tiennent par des petits aimants attirés par des vis en acier. Il n'y a pas de sens à respecter.
 
-15. Branche les connecteurs entre la coque et le mécanisme. Laisse 15 cm de mou.
-16. Descends la coque bien droit, sans pincer un fil. Quatre vis M3 × 20 par dessous.
-17. Emboîte chaque oreille dans le six-pans de son axe et serre la vis M3 × 30, sans forcer. **Ne colle le cœur et le cache-vis qu'après l'étalonnage.**
+10. Visse huit vis M3 × 8 fraisées dans le corps, à ras : quatre dans la niche du visage, quatre sur le bord du haut. Il faut de l'acier : l'inox n'est presque pas attiré.
+11. Colle un aimant de 6 × 2 mm dans chacun des huit creux, quatre derrière le visage et quatre sous la calotte. Au ras, sans dépasser.
+
+**Le visage**
+
+12. Pousse le nez par derrière, une goutte de colle, sa lumière derrière lui. Fais de même pour les yeux sans écran.
+13. Pose les écrans et le micro dans leurs creux. Le petit trou du micro doit tomber en face du trou du visage.
+
+**La calotte**
+
+14. Colle la touche à plat dans son creux, sous le sommet. Aucun vide entre elle et le plastique.
+
+**Fermer : cinq gestes**
+
+15. Visse la queue par l'intérieur du corps, puis descends le corps bien droit sur le mécanisme. Quatre vis M3 × 20 par dessous.
+16. Emboîte chaque oreille dans le six-pans de son axe et serre la vis M3 × 30, sans forcer.
+17. Branche les fils du visage par la niche, puis pose-le : il se met en place tout seul.
+18. Branche la touche, puis pose la calotte.
+19. Pousse le cache-vis de chaque oreille **après l'étalonnage**, sans colle : il faut pouvoir le ressortir.
+
+**Pour rouvrir** : soulève la calotte, tu atteins le lecteur, la touche et les branchements. Tire le visage par l'encoche du bas, tu atteins les écrans et le micro. Pour l'ESP32, l'ampli ou le radar : retire les deux oreilles et les quatre vis du dessous, le corps se lève.
 
 ![Tout à l'intérieur](images/dedans.jpg)
 
@@ -180,7 +246,7 @@ La [simulation](simulation) montre chaque pièce à sa place : mets-la sur « D�
 1. Mets les deux oreilles bien droites, à la main.
 2. Sur `http://luno.local`, touche *Étalonner*. Chaque oreille avance un peu.
 3. Depuis le site du serveur, envoie une oreille en position 5 : elle doit pointer **devant**. Si elle va derrière, touche *Inverser* pour ce côté, remets les oreilles droites et étalonne de nouveau.
-4. C'est bon ? Colle les cœurs et les cache-vis.
+4. C'est bon ? Pousse les cache-vis en place.
 
 ## 8. Vivre avec Luno
 
@@ -208,6 +274,8 @@ La [simulation](simulation) montre chaque pièce à sa place : mets-la sur « D�
 
 | Ce que tu vois | Regarde |
 |---|---|
+| Le visage ou la calotte ne tient pas | des vis en inox au lieu d'acier, ou une tête trop enfoncée |
+| L'oreille retombe toute seule | l'embrayage : joint torique trop lâche, ou oreille trop remplie |
 | Rien ne s'allume | le 5 V au multimètre. La prise USB-C a-t-elle ses deux résistances de 5,1 kΩ ? Essaie un câble USB-A vers USB-C |
 | Il redémarre quand il parle ou bouge | chargeur trop faible, fils du 5 V trop fins, condensateur absent |
 | La première lumière va, pas les autres | le sens des flèches, et le GND de chaque morceau |
@@ -217,13 +285,13 @@ La [simulation](simulation) montre chaque pièce à sa place : mets-la sur « D�
 | L'oreille bouge, puis s'arrête | l'embrayage glisse : serre le joint. Ou une roue a un point dur |
 | Écran noir ou blanc | CS ou DC mal relié, mauvais choix dans la liste « Yeux » |
 | Il n'entend rien | L/R au GND, 3,3 V et pas 5 V, trou du micro bouché |
-| La tête ne répond pas | un vide entre la touche et la coque. La touche se règle au branchement : ne mets pas la main dessus à ce moment |
+| La tête ne répond pas | un vide entre la touche et la calotte. La touche se règle au branchement : ne mets pas la main dessus à ce moment |
 | Badge non lu | les interrupteurs du lecteur, et l'épaisseur au-dessus de lui (2 à 7 cm au plus selon le badge) |
 | Il cherche le serveur sans fin | l'adresse **avec son port**, et le port 5222 |
 
 ## 10. Lui ajouter des choses
 
-Restent libres : le bus de gauche (GPIO 1 et 2), qui accepte d'autres modules I²C, et les GPIO 43 et 44 si tu n'utilises pas la prise « UART ». Des idées, **pas encore programmées** :
+Restent libres : le bus de gauche (GPIO 1 et 2), qui accepte d'autres modules I²C, et le GPIO 43 si tu n'utilises pas la prise « UART ». Ne branche rien sur le GPIO 44 : la carte s'en sert elle-même. Des idées, **pas encore programmées** :
 
 | Module | Pour faire | Branchement |
 |---|---|---|
@@ -251,7 +319,7 @@ python3 ../../cablage/cablage.py            # redessine le schéma et le compare
 cd ../../simulation && python3 -m http.server   # puis http://localhost:8000
 ```
 
-Tu changes une broche ? Change `firmware/src/pins.h` **et** `cablage/cablage.py` : le second refuse de passer s'ils ne disent pas la même chose. Tu changes une pièce ? `luno.py`, puis `scene.py` pour la simulation.
+Tu changes une broche ? Change `firmware/src/pins.h` **et** `cablage/cablage.py` : le second refuse de passer s'ils ne disent pas la même chose. Tu changes une pièce ? `luno.py`, puis `scene.py` pour la simulation et `bambu.py` pour le projet de la H2D (il lui faut OrcaSlicer).
 
 ### Pourquoi l'ESP32-S3
 
