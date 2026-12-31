@@ -1,0 +1,42 @@
+name: luno
+on:
+  push:
+    paths: ["luno/**", "server/**", ".github/workflows/luno.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  essais:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg
+      - run: cd server && go build -o /tmp/terrier .
+      - working-directory: luno/firmware/test
+        run: |
+          ffmpeg -loglevel error -y -f lavfi -i "sine=440:d=2:r=44100" -ac 2 -b:a 128k essai.mp3
+          make -j2 test sim
+          ./test ../../../server essai.mp3
+          python3 essai.py /tmp/terrier ./sim
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install platformio
+      - working-directory: luno/firmware
+        run: |
+          pio run
+          pio pkg list
+          python3 image.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: luno-firmware
+          path: luno/firmware/sortie/
