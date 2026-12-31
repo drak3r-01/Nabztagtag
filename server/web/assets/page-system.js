@@ -43,8 +43,8 @@ export function system(root) {
       } }, icon('refresh-cw'), 'Mettre à jour'))]
       : st.model === 'luno' ? [el('p', 'Luno se met à jour sur sa propre page :'), el('a.btn', { href: 'http://luno.local', target: '_blank', rel: 'noopener' }, 'luno.local')]
       : [el('p', 'Ce lapin a son firmware d’origine. Tout ce site marche avec lui, et rien ici ne peut le modifier.'), el('p.soft', 'Un firmware moderne (WPA2, WPA3, mises à jour à distance) est en préparation. Il n’a encore tourné sur aucun vrai lapin : ne l’installez pas.')]),
-      el('details', el('summary', 'Pour construire le firmware moderne'), el('p.soft', 'Il n’exécute que les programmes signés par ce serveur. Cette clé publique sert à le construire ; gardez une copie de program.key, dans le dossier de données du serveur.'),
-        el('div.row', el('a.btn', { href: 'api/program.pub', download: 'program.pub' }, icon('key-round'), 'Clé publique'), !s.firmware && upload)))
+      ...(st.model === 'luno' ? [] : [el('details', el('summary', 'Pour construire le firmware moderne'), el('p.soft', 'Il n’exécute que les programmes signés par ce serveur. Cette clé publique sert à le construire ; gardez une copie de program.key, dans le dossier de données du serveur.'),
+        el('div.row', el('a.btn', { href: 'api/program.pub', download: 'program.pub' }, icon('key-round'), 'Clé publique'), !s.firmware && upload))]))
     const code = `curl${status.locked ? ' -u x:MOT_DE_PASSE' : ''} -X POST ${location.origin}/api/${path('/action')} -d '{"type":"say","value":"Le linge est prêt"}'`
     snippet.replaceChildren(el('pre', el('code', code)), button('Copier', 'copy', () => copy(code)))
   }
