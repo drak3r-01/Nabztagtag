@@ -47,9 +47,9 @@ for side, name in ((1, "gauche"), (-1, "droite")):
     for colour, m in board: rows.append(("Carte moteur ULN2003", colour, "corps", (side * 48, 0, 0), "", turn(m)))
     for colour, m in ((PURPLE, box(1.2, 2.8, -11.5, 11.5, EAR_Z - 11.5, EAR_Z + 11.5)), (BLACK, box(2.8, 4.3, -2.5, 2.5, EAR_Z - 2, EAR_Z + 2))):
         rows.append(("Capteur d'angle AS5600", colour, "corps", (side * 9, 0, 45), "capteurs", turn(m)))
-    glass = rod_y(18.7, FACE_Y + 1.9, FACE_Y + 3.6, side * EYE_X, FACE_Z)
+    glass = rod_y(17.8, FACE_Y + 1.9, FACE_Y + 3.6, side * EYE_X, FACE_Z)
     rows.append(("Écran rond GC9A01", BLACK, "corps", (0, FRONT_Y + 38, UP), "ecrans2", glass))
-    rows.append(("Écran rond GC9A01", BLUE, "corps", (0, FRONT_Y + 38, UP), "ecrans2", rod_y(18.7, FACE_Y + 3.6, FACE_Y + 5, side * EYE_X, FACE_Z) + box(side * EYE_X - 9, side * EYE_X + 9, FACE_Y + 3.6, FACE_Y + 5, FACE_Z - 25.5, FACE_Z)))
+    rows.append(("Écran rond GC9A01", BLUE, "corps", (0, FRONT_Y + 38, UP), "ecrans2", rod_y(18.75, FACE_Y + 3.6, FACE_Y + 5, side * EYE_X, FACE_Z) + box(side * EYE_X - 9, side * EYE_X + 9, FACE_Y + 3.6, FACE_Y + 5, FACE_Z - 21.7, FACE_Z)))
 
 pins = lambda x0, x1, y0, y1, z0, z1: total([box(x, x + .7, y0, y1, z, z + .7) for x in (x0, x1) for z in np.arange(z0, z1, 2.54)])
 add = lambda name, move, module, *shapes: rows.extend((name, c, "corps", move, module, m) for c, m in shapes)
@@ -64,7 +64,7 @@ add("Lecteur de badges PN532", (0, 0, 80), "badges", (RED, box(-21.5, 21.5, -18,
 add("Radar de présence LD2410C", (0, -40, 0), "presence", (GREEN, box(9, 25, -37.4, -36, 19, 41)), (BLACK, box(14, 20, -36, -34.8, 27, 33)))
 add("Touche TTP223", (0, 0, UP + 40), "", (RED, touch_place(box(-7.5, 7.5, -5.5, 5.5, -1.8, -.2))))
 add("Carte d'alimentation", (34, 40, 0), "", (GREEN, box(7, 22.5, 25.4, 27, 28, 62)), (BLUE, rod_y(5, 27, 39, 14.5, 38)), (BLACK, box(10, 19, 27, 30, 48, 55)))
-add("Prise USB-C", (0, 45, -20), "", (BLACK, box(SOCKET_X - 6.8, SOCKET_X + 6.8, 32, 41, 4.7, 6.2)), (STEEL, box(SOCKET_X - 4.5, SOCKET_X + 4.5, 36, 43, 6.3, 9.6)))
+add("Prise USB-C", (0, 45, -20), "", (BLACK, box(SOCKET_X - 7.15, SOCKET_X + 7.15, 32, 41, 4.7, 6.2)), (STEEL, box(SOCKET_X - 4.5, SOCKET_X + 4.5, 36, 43, 6.3, 9.6)))
 
 b64 = lambda a: base64.b64encode(a.tobytes()).decode()
 out = []

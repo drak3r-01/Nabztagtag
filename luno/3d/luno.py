@@ -21,7 +21,7 @@ MOTOR_DEPTH = 20.0      # sans l'axe
 SENSOR = 23.0           # côté de la carte AS5600
 MAGNET = (6.0, 2.5)     # diamètre et épaisseur de l'aimant
 SPEAKER = (40.0, 20.0)  # diamètre et hauteur
-ROUND = (32.4, 38.0)    # écran rond : partie visible, plus grand diamètre du verre ou du circuit
+ROUND = (32.4, 35.6)    # écran rond Waveshare 19192 : partie visible, verre. Son circuit, rond lui aussi, fait 37,5 mm
 WIDE = (42.7, 22.7, 51.2, 27.3)  # écran large : partie visible, puis circuit
 MIC = 14.0              # carte ronde du micro
 USB = (9.2, 3.4)        # prise USB-C
@@ -37,7 +37,7 @@ FLOOR, WAIST, TOP, M = 14.0, 62.0, 150.0, 3.4
 WALL = 2.4
 EAR_Z = 112.0
 FACE_Z, FACE_A, FACE_B, FACE_Y = 94.0, 44.0, 32.0, -46.0
-EYE_X = 20.0
+EYE_X = 19.2
 NOSE, EAR_HOLE = -20.0, 13.0
 PLATE = 26.0            # face extérieure des flancs du châssis
 TEETH = (20, 30)        # oreille, moteur
@@ -187,7 +187,7 @@ def visage(kind):
         if kind == "deux-ecrans":
             r = ROUND[0] / 2 + .4
             p -= rod_y(r, y0 - 1, y1 + 1, side * EYE_X, FACE_Z) + rod_y(r + 1.4, y0 - .01, y0 + 1.4, side * EYE_X, FACE_Z, r)
-            p -= rod_y(ROUND[1] / 2 + .2, y1 - 1.7, y1 + 1, side * EYE_X, FACE_Z)
+            p -= rod_y(ROUND[1] / 2 + .4, y1 - 1.7, y1 + 1, side * EYE_X, FACE_Z) + box(side * EYE_X - 11, side * EYE_X + 11, y1 - 1.7, y1 + 1, FACE_Z - 21, FACE_Z)   # le verre descend plus bas, côté nappe
         if kind == "simple":
             p -= plug(pill(FIT), FACE_Z, y0 - 1, y1 + 1).translate([side * EYE_X, 0, 0])
             p -= plug(pill(1.4), FACE_Z, y1 - 1.2, y1 + 1).translate([side * EYE_X, 0, 0])
@@ -388,8 +388,8 @@ def socle():
         p -= box(i * 4.6 - 1.2, i * 4.6 + 1.2, -half, half, -1, 5)
     # Le logement de la prise d'alimentation.
     p += box(SOCKET_X - 9, SOCKET_X + 9, 31, 45.5, 2, 13.4) ^ ring(50.2, 44.9, 0, 20)
-    p -= box(SOCKET_X - USB[0] / 2 - .2, SOCKET_X + USB[0] / 2 + .2, 30, 60, 6.3, 6.3 + USB[1] + .4)
-    p -= box(SOCKET_X - 7, SOCKET_X + 7, 29, 41, 4.6, 20) + box(SOCKET_X - 6.7, SOCKET_X + 6.7, 43, 60, 4, 12.6)
+    p -= box(SOCKET_X - USB[0] / 2 - .2, SOCKET_X + USB[0] / 2 + .2, 30, 60, 4.6, 6.3 + USB[1] + .4)        # haute : la prise est posée sur sa carte ou noyée dedans
+    p -= box(SOCKET_X - 7.5, SOCKET_X + 7.5, 29, 41, 4.6, 20) + box(SOCKET_X - 6.7, SOCKET_X + 6.7, 43, 60, 4, 12.6)
     return p
 
 
@@ -418,7 +418,7 @@ def cale():  # à imprimer d'abord : les ajustements qui comptent, en vingt minu
 
 
 def cale_ecran():  # le tour d'un écran rond, pour l'essayer avant d'imprimer tout le visage
-    return visage("deux-ecrans") ^ rod_y(21.5, -60, -30, EYE_X, FACE_Z) - rod_y(1, -60, -30, 0, 0)
+    return visage("deux-ecrans") ^ rod_y(23.5, -60, -30, EYE_X, FACE_Z) ^ box(0, 60, -60, -30, 0, 200)
 
 
 def cale_prise():  # le logement de la prise USB-C, seul
@@ -488,16 +488,17 @@ def components():
     out["ESP32"] = box(-24, 4.4, 25.2, 47, 15, 85)
     out["haut-parleur"] = cyl(SPEAKER[0] / 2, SPEAKER[1]).translate([0, 0, 3])
     out["lecteur NFC"] = box(-21.5, 21.5, -18, 23, 139.1, 143.3)
-    out["écran gauche"] = rod_y(18.7, FACE_Y + 1.9, FACE_Y + 5, EYE_X, FACE_Z) + box(EYE_X - 9, EYE_X + 9, FACE_Y + 3.6, FACE_Y + 12, FACE_Z - 25.5, FACE_Z)
+    out["écran gauche"] = rod_y(17.8, FACE_Y + 1.85, FACE_Y + 3.6, EYE_X, FACE_Z) + box(EYE_X - 10.5, EYE_X + 10.5, FACE_Y + 1.85, FACE_Y + 3.6, FACE_Z - 20.3, FACE_Z) \
+        + rod_y(18.75, FACE_Y + 3.55, FACE_Y + 5.2, EYE_X, FACE_Z) + box(EYE_X - 11, EYE_X + 11, FACE_Y + 3.55, FACE_Y + 5.2, FACE_Z - 21.7, FACE_Z) + box(EYE_X - 9, EYE_X + 9, FACE_Y + 5, FACE_Y + 14, FACE_Z - 21.7, FACE_Z - 10)
     out["écran droit"] = flip(out["écran gauche"])
     out["écran large"] = box(-25.6, 25.6, FACE_Y + 3.4, FACE_Y + 5, FACE_Z - 13.6, FACE_Z + 13.6) + box(-22, 22, FACE_Y + 1.9, FACE_Y + 3.5, FACE_Z - 11.8, FACE_Z + 11.8)
     out["micro"] = rod_y(7, FACE_Y + 2.6, FACE_Y + 6, 0, FACE_Z + 21.5)
-    out["ampli"] = box(-22, -4, -37.4, -31, 19, 38)
+    out["ampli"] = box(-22, -4, -37.4, -26, 19, 38.4)
     out["lumières du ventre"] = box(-30, 30, -42.4, -40, 43, 53)
     out["radar de présence"] = box(9, 25, -37.4, -34, 19, 41)
     out["touche"] = touch_place(box(-7.5, 7.5, -5.5, 5.5, -2.2, -.1))
     out["carte d'alimentation"] = box(7, 22.5, 25.3, 27, 28, 62) + rod_y(5, 27, 40, 14.5, 38)
-    out["prise"] = box(SOCKET_X - 6.8, SOCKET_X + 6.8, 32, 41, 4.7, 6.2)
+    out["prise"] = box(SOCKET_X - 7.15, SOCKET_X + 7.15, 32, 41, 4.7, 6.2)
     return out
 
 

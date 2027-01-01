@@ -70,7 +70,7 @@ const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), pick = n => Math.floor(Math.random() * n);
 
 // ── Réglages ──
-const EAR_Z = 112, MOTOR_Z = 112 - 25.15, FACE_Y = -46, FACE_Z = 94, EYE_X = 20, HALO = 12;
+const EAR_Z = 112, MOTOR_Z = 112 - 25.15, FACE_Y = -46, FACE_Z = 94, EYE_X = 19.2, HALO = 12;
 const o = {vue: 'fini', yeux: '2', micro: true, son: true, badges: true, presence: true, capteurs: true, corps: '#f4f0ea', accent: '#ef7f5f'};
 try { Object.assign(o, JSON.parse(localStorage.luno || '{}')); } catch {}
 const keep = () => { try { localStorage.luno = JSON.stringify(o); } catch {} };

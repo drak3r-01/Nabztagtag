@@ -59,7 +59,7 @@ Les trois visages (deux écrans, un écran, sans écran) tiennent par les mêmes
 |---|---|---|
 | `cale-essai` | trois tailles de chaque trou, de la plus serrée (un point) à la plus lâche (trois points) : axe d'oreille, axe du moteur, aimant, vis M3 | le trou à deux points est celui des pièces. L'axe doit tourner librement, l'aimant entrer en forçant un peu. Sinon change `SLIDE`, `MOTOR_FIT`, `MAGNET_FIT` ou `SCREW` |
 | `cale-ecran` | un écran rond dans son creux | la taille de l'écran, partie « À MESURER » |
-| `cale-prise` | la prise USB-C dans son logement | `USB` |
+| `cale-prise` | la prise USB-C dans son logement. Cale-la et colle-la une fois un câble branché, bien droit | `USB` |
 
 3. Imprime le reste.
 
@@ -170,7 +170,7 @@ Dans cet ordre, en essayant à chaque fois :
 5. **Les capteurs d'oreilles**. Chacun a son propre bus, car ils ont la même adresse. Relie leur broche DIR au GND.
 6. **Le haut-parleur**, puis coche-le. Laisse libres les broches SD et GAIN de l'ampli.
 7. **Le micro**, puis coche-le. Sa broche L/R va au GND.
-8. **Les écrans**, puis choisis-les dans la liste. Les deux écrans partagent tous leurs fils sauf CS. Soude les fils directement sur l'écran : une rangée de broches droites ne tient pas derrière le visage.
+8. **Les écrans**, puis choisis-les dans la liste. Les deux écrans partagent tous leurs fils sauf CS. Le câble fourni avec l'écran se branche dessus : rien à souder côté visage.
 9. **Le lecteur de badges** : [interrupteur 1 sur ON, 2 sur OFF](https://shillehtek.com/blogs/shillehtek-product-manuals/pn532-nfc-rfid-reader-writer-module-v3-manual), puis coche-le.
 10. **Le radar**, puis coche-le. Il se nourrit de [5 V, sa sortie est en 3,3 V](https://www.sudo.is/docs/esphome/components/ld2410/HLK-LD2410C_manual_v1.00.pdf).
 
@@ -276,7 +276,7 @@ Le visage et la calotte tiennent par des petits aimants attirés par des vis en 
 |---|---|
 | Le visage ou la calotte ne tient pas | des vis en inox au lieu d'acier, ou une tête trop enfoncée |
 | L'oreille retombe toute seule | l'embrayage : joint torique trop lâche, ou oreille trop remplie |
-| Rien ne s'allume | le 5 V au multimètre. La prise USB-C a-t-elle ses deux résistances de 5,1 kΩ ? Essaie un câble USB-A vers USB-C |
+| Rien ne s'allume | le 5 V au multimètre. Le chargeur a-t-il une sortie USB-A ? Une prise sans ses deux résistances de 5,1 kΩ ne reçoit rien d'un chargeur USB-C |
 | Il redémarre quand il parle ou bouge | chargeur trop faible, fils du 5 V trop fins, condensateur absent |
 | La première lumière va, pas les autres | le sens des flèches, et le GND de chaque morceau |
 | Lumières qui clignotent au hasard | un GND non relié, ou un 74**HC**125 au lieu d'un 74**AHCT**125 |
