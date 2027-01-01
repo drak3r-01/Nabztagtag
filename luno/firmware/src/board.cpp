@@ -230,7 +230,7 @@ static void eyesTask(const Eyes& live) {
     const int W = 240;
     bottom[0] = bottom[1] = W - 1;
     Adafruit_GC9A01A left(&SPI, pins::LCD_DC, pins::LCD_CS_LEFT, -1), right(&SPI, pins::LCD_DC, pins::LCD_CS_RIGHT, -1);
-    for (auto* s : {&left, &right}) s->begin(40000000), s->fillScreen(0);
+    for (auto* s : {&left, &right}) s->begin(40000000), s->setRotation(2), s->fillScreen(0);  // broches en bas : l'image se retourne
     for (;; pause(15)) {
       const Eyes eyes = live;  // une image, un seul état
       // L'œil 0 est à gauche quand on le regarde en face : c'est donc son œil droit.

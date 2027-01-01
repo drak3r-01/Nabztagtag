@@ -21,7 +21,8 @@ MOTOR_DEPTH = 20.0      # sans l'axe
 SENSOR = 23.0           # côté de la carte AS5600
 MAGNET = (6.0, 2.5)     # diamètre et épaisseur de l'aimant
 SPEAKER = (40.0, 20.0)  # diamètre et hauteur
-ROUND = (32.4, 35.6)    # écran rond Waveshare 19192 : partie visible, verre. Son circuit, rond lui aussi, fait 37,5 mm
+ROUND = (32.4, 35.6)    # écran rond GC9A01 : partie visible, verre
+CARD = (36.0, 22.4, 21.6, 5.8)  # son circuit bleu : largeur, du centre de l'écran au bord côté broches, puis côté nappe, coins coupés. Relevé sur photo, à 0,5 mm près
 WIDE = (42.7, 22.7, 51.2, 27.3)  # écran large : partie visible, puis circuit
 MIC = 14.0              # carte ronde du micro
 USB = (9.2, 3.4)        # prise USB-C
@@ -38,6 +39,10 @@ WALL = 2.4
 EAR_Z = 112.0
 FACE_Z, FACE_A, FACE_B, FACE_Y = 94.0, 44.0, 32.0, -46.0
 EYE_X = 19.2
+FRAME = 2.6                                     # le cadre qui serre les écrans contre le visage
+LENS = FACE_Y + 3.5 - FRAME                     # dos du visage à deux écrans, où s'appuie ce cadre
+CARD_Y, GLASS_Y = LENS - 1.8, LENS - 3.6        # devant du circuit, devant du verre
+MASK = GLASS_Y - 1.2                            # devant de ce visage, plus épais que les autres
 NOSE, EAR_HOLE = -20.0, 13.0
 PLATE = 26.0            # face extérieure des flancs du châssis
 TEETH = (20, 30)        # oreille, moteur
@@ -180,14 +185,8 @@ def visage(kind):
     y0, y1 = FACE_Y, FACE_Y + 3.5
     p = bouchon(0, y0, y1) ^ (face(-1.2, y0, y0 + 1.2, 0) + face(0, y0 + 1.2, y1))
     p -= plug(nose_hole(FIT), FACE_Z + NOSE, y0 - 1, y1 + 1) + plug(nose_hole(1.4), FACE_Z + NOSE, y1 - 1.2, y1 + 1)
-    p -= rod_y(1, y0 - 1, y1 + 1, 0, FACE_Z + 21.5, n=24) + rod_y(MIC / 2 + SLIDE, y1 - 1, y1 + 1, 0, FACE_Z + 21.5)
-    for x, z in CORNERS:
-        p -= rod_y(CLICK[0] / 2 + .1, y1 - CLICK[1] - .15, y1 + 1, x, z)
+    p = attaches(p - rod_y(1, y0 - 1, y1 + 1, 0, FACE_Z + 21.5, n=24))
     for side in (-1, 1):
-        if kind == "deux-ecrans":
-            r = ROUND[0] / 2 + .4
-            p -= rod_y(r, y0 - 1, y1 + 1, side * EYE_X, FACE_Z) + rod_y(r + 1.4, y0 - .01, y0 + 1.4, side * EYE_X, FACE_Z, r)
-            p -= rod_y(ROUND[1] / 2 + .4, y1 - 1.7, y1 + 1, side * EYE_X, FACE_Z) + box(side * EYE_X - 11, side * EYE_X + 11, y1 - 1.7, y1 + 1, FACE_Z - 21, FACE_Z)   # le verre descend plus bas, côté nappe
         if kind == "simple":
             p -= plug(pill(FIT), FACE_Z, y0 - 1, y1 + 1).translate([side * EYE_X, 0, 0])
             p -= plug(pill(1.4), FACE_Z, y1 - 1.2, y1 + 1).translate([side * EYE_X, 0, 0])
@@ -195,7 +194,44 @@ def visage(kind):
         w, h, pw, ph = WIDE
         p -= box(-w / 2 - .4, w / 2 + .4, y0 - 1, y1 + 1, FACE_Z - h / 2 - .4, FACE_Z + h / 2 + .4)
         p -= box(-pw / 2 - .3, pw / 2 + .3, y1 - 1.7, y1 + 1, FACE_Z - ph / 2 - .3, FACE_Z + ph / 2 + .3) + box(-6, 6, y1 - 1, y1 + 1, FACE_Z + ph / 2, FACE_Z + 18)
-    return p - rod_x(2, -6, 6, y1, FACE_Z - FACE_B)                                             # de quoi glisser un ongle
+    return p
+
+
+def attaches(p):
+    """Au dos d'un visage : le logement du micro, les quatre aimants, et de quoi glisser un ongle."""
+    y1 = FACE_Y + 3.5
+    p -= rod_y(MIC / 2 + SLIDE, y1 - 1, y1 + 1, 0, FACE_Z + 21.5) + rod_x(2, -6, 6, y1, FACE_Z - FACE_B)
+    return p - total([rod_y(CLICK[0] / 2 + .1, y1 - CLICK[1] - .15, y1 + 1, x, z) for x, z in CORNERS])
+
+
+def circuit(y0, y1, gap=0.0):
+    """Le circuit d'un écran rond, broches en bas : ses coins coupés dégagent le nez et le micro."""
+    w, pins, flex, cut = CARD[0] / 2 + gap, CARD[1] + gap, CARD[2] + gap, CARD[3] - gap / 2
+    return plug(CrossSection([[(-w, cut - pins), (cut - w, -pins), (w - cut, -pins), (w, cut - pins), (w, flex - cut), (w - cut, flex), (cut - w, flex), (-w, flex - cut)]]), FACE_Z, y0, y1).translate([EYE_X, 0, 0])
+
+
+PEGS = [(x, z) for x in (-14, 14) for z in (FACE_Z - 26.4, FACE_Z + 25.3)]
+
+
+def visage_deux_ecrans():
+    """Il reçoit les deux écrans par l'arrière : le verre, le circuit, puis le cadre qui les serre."""
+    r, X = ROUND[0] / 2 + .4, EYE_X
+    p = face(.88 * (MASK - FACE_Y), MASK, FACE_Y, 0) + (bouchon(0, FACE_Y, FACE_Y + 3.5) ^ box(-99, 99, -99, LENS, 0, 200))
+    p -= plug(nose_hole(FIT), FACE_Z + NOSE, MASK - 1, LENS + 1) + plug(nose_hole(1.4), FACE_Z + NOSE, CARD_Y - 1, LENS + 1)
+    p -= rod_y(1, MASK - 1, LENS + 1, 0, FACE_Z + 21.5, n=24) + rod_y(2, MASK + 1.2, LENS + 1, 0, FACE_Z + 21.5, n=24)
+    eye = rod_y(r, MASK - 1, LENS, X, FACE_Z) + rod_y(r + .8, MASK - .01, MASK + .8, X, FACE_Z, r)
+    eye += rod_y(ROUND[1] / 2 + .4, GLASS_Y, LENS + 1, X, FACE_Z) + box(X - 11, X + 11, GLASS_Y, LENS + 1, FACE_Z, FACE_Z + 21)        # le verre monte plus haut, côté nappe
+    eye += circuit(CARD_Y, LENS + 1, .4) + box(X - 11, X + 11, CARD_Y - 1.7, LENS, FACE_Z - 23.3, FACE_Z - 16)                       # et les soudures des broches dépassent devant
+    return p - eye - flip(eye) - total([rod_y(1.75 + FIT, LENS - 3.4, LENS + 1, x, z, n=36) for x, z in PEGS])
+
+
+def cadre_ecrans():
+    """Il se colle derrière ce visage : les écrans restent serrés entre les deux, et il porte les aimants."""
+    y1, X = FACE_Y + 3.5, EYE_X
+    p = attaches(bouchon(0, FACE_Y, y1) ^ box(-99, 99, LENS, 99, 0, 200))
+    eye = rod_y(14, LENS - 1, y1 + 1, X, FACE_Z) + box(X - 11, X + 11, LENS - 1, y1 + 1, FACE_Z - 15.5, FACE_Z + 22) + box(X - 11, X + 11, LENS - 1, y1 + 1, FACE_Z - 23.6, FACE_Z - 18.5)
+    p -= eye + flip(eye) + box(-4.5, 4.5, LENS - 1, y1 + 1, FACE_Z + NOSE - 5.5, FACE_Z + NOSE + 5.5) + rod_y(2, LENS - 1, y1 + 1, 0, FACE_Z + 21.5, n=24)
+    return p + total([rod_y(1.75, LENS - 3, LENS + .01, x, z, n=36) for x, z in PEGS])
 
 
 def pill(grow=0.0):
@@ -204,6 +240,7 @@ def pill(grow=0.0):
 
 
 def nez(): return plug(nose_hole(), FACE_Z + NOSE, FACE_Y - .8, FACE_Y + 3.4) + plug(nose_hole(1.2), FACE_Z + NOSE, FACE_Y + 2.4, FACE_Y + 3.4)
+def nez_avance(): return nez().translate([0, CARD_Y - FACE_Y - 3.4, 0])   # le même nez, sur le visage à deux écrans
 def oeil(): return plug(pill(), FACE_Z, FACE_Y, FACE_Y + 3.4) + plug(pill(1.2), FACE_Z, FACE_Y + 2.4, FACE_Y + 3.4)
 
 
@@ -418,7 +455,7 @@ def cale():  # à imprimer d'abord : les ajustements qui comptent, en vingt minu
 
 
 def cale_ecran():  # le tour d'un écran rond, pour l'essayer avant d'imprimer tout le visage
-    return visage("deux-ecrans") ^ rod_y(23.5, -60, -30, EYE_X, FACE_Z) ^ box(0, 60, -60, -30, 0, 200)
+    return visage_deux_ecrans() ^ rod_y(26, -60, -30, EYE_X, FACE_Z) ^ box(.3, 60, -60, -30, 0, 200)
 
 
 def cale_prise():  # le logement de la prise USB-C, seul
@@ -448,7 +485,8 @@ PARTS = {
     "visage-simple": (lambda: visage("simple"), 1, "noir", "couché", "non", "sans écran"),
     "oeil-simple": (oeil, 2, "translucide", "face", "non", "sans écran"),
     "visage-un-ecran": (lambda: visage("un-ecran"), 1, "noir", "couché", "non", "un écran large"),
-    "visage-deux-ecrans": (lambda: visage("deux-ecrans"), 1, "noir", "couché", "non", "deux écrans ronds"),
+    "visage-deux-ecrans": (visage_deux_ecrans, 1, "noir", "couché", "non", "deux écrans ronds"),
+    "cadre-ecrans": (cadre_ecrans, 1, "noir", "face", "non", "deux écrans ronds"),
     "rehausse-lecteur": (rehausse, 1, "au choix", "debout", "non", "avec le lecteur de badges"),
     "cale-ecran": (cale_ecran, 1, "au choix", "couché", "non", "à imprimer en premier, avec deux écrans"),
     "cale-prise": (cale_prise, 1, "au choix", "debout", "non", "à imprimer en premier"),
@@ -488,8 +526,9 @@ def components():
     out["ESP32"] = box(-24, 4.4, 25.2, 47, 15, 85)
     out["haut-parleur"] = cyl(SPEAKER[0] / 2, SPEAKER[1]).translate([0, 0, 3])
     out["lecteur NFC"] = box(-21.5, 21.5, -18, 23, 139.1, 143.3)
-    out["écran gauche"] = rod_y(17.8, FACE_Y + 1.85, FACE_Y + 3.6, EYE_X, FACE_Z) + box(EYE_X - 10.5, EYE_X + 10.5, FACE_Y + 1.85, FACE_Y + 3.6, FACE_Z - 20.3, FACE_Z) \
-        + rod_y(18.75, FACE_Y + 3.55, FACE_Y + 5.2, EYE_X, FACE_Z) + box(EYE_X - 11, EYE_X + 11, FACE_Y + 3.55, FACE_Y + 5.2, FACE_Z - 21.7, FACE_Z) + box(EYE_X - 9, EYE_X + 9, FACE_Y + 5, FACE_Y + 14, FACE_Z - 21.7, FACE_Z - 10)
+    X, back = EYE_X, LENS - .1
+    out["écran gauche"] = rod_y(17.8, back - 3.3, back - 1.5, X, FACE_Z) + box(X - 10.5, X + 10.5, back - 3.3, back - 1.5, FACE_Z, FACE_Z + 20.3) + circuit(back - 1.6, back) \
+        + box(X - 10.3, X + 10.3, back - 3, back + 17, FACE_Z - 22.6, FACE_Z - 20) + box(X - 9, X + 9, back - .1, back + 3, FACE_Z - 14, FACE_Z + 21.6)       # broches, et fiches branchées dessus
     out["écran droit"] = flip(out["écran gauche"])
     out["écran large"] = box(-25.6, 25.6, FACE_Y + 3.4, FACE_Y + 5, FACE_Z - 13.6, FACE_Z + 13.6) + box(-22, 22, FACE_Y + 1.9, FACE_Y + 3.5, FACE_Z - 11.8, FACE_Z + 11.8)
     out["micro"] = rod_y(7, FACE_Y + 2.6, FACE_Y + 6, 0, FACE_Z + 21.5)
@@ -505,7 +544,7 @@ def components():
 FRONT = ("écran gauche", "écran droit", "écran large", "micro", "touche")  # posés sur la coque, pas sur le mécanisme
 
 
-OUTSIDE = ("corps", "calotte", "oreille", "coeur-oreille", "pastille-oreille", "queue", "nez", "visage")
+OUTSIDE = ("corps", "calotte", "oreille", "coeur-oreille", "pastille-oreille", "queue", "nez", "visage", "cadre-ecrans")
 
 
 def main():
@@ -539,6 +578,8 @@ def main():
         if PARTS[name][1] == 2: solid[name + " (droite)"] = flip(m)
     for kind in ("deux-ecrans", "un-ecran", "simple"):
         test = {**solid, "visage": made["visage-" + kind]}
+        if kind == "deux-ecrans": test["nez"] = nez_avance()
+        else: del test["cadre-ecrans"]
         if kind == "simple": test |= {"oeil": made["oeil-simple"].translate([EYE_X, 0, 0]), "oeil droit": made["oeil-simple"].translate([-EYE_X, 0, 0])}
         absent = {"deux-ecrans": ["écran large"], "un-ecran": ["écran gauche", "écran droit"], "simple": ["écran large", "écran gauche", "écran droit"]}[kind]
         comps = {k: v for k, v in components().items() if k not in absent}
@@ -552,7 +593,7 @@ def main():
     # Le corps descend sur le mécanisme déjà monté, puis le visage entre par l'avant et la calotte par le haut.
     comps = components()
     inside = total([v for k, v in placed.items() if k.split(" (")[0] not in OUTSIDE] + [v for k, v in comps.items() if k not in FRONT])
-    kit = total([placed["visage"], placed["nez"]] + [v for k, v in comps.items() if k in FRONT and k not in ("écran large", "touche")])
+    kit = total([placed["visage"], placed["cadre-ecrans"], placed["nez"]] + [v for k, v in comps.items() if k in FRONT and k not in ("écran large", "touche")])
     for up in (130, 100, 80, 60, 45, 35, 25, 15, 8, 4, 1):
         for what, v in (("le corps accroche", placed["corps"].translate([0, 0, up]) ^ inside), ("le visage accroche", kit.translate([0, -up, 0]) ^ (inside + placed["corps"])),
                         ("la calotte accroche", (placed["calotte"] + comps["touche"]).translate([0, 0, up]) ^ (inside + placed["corps"]))):
@@ -565,7 +606,7 @@ def main():
         for what, zone in (("du lecteur de badges", box(-21, 21, -18, 23, 126, 175)), ("du radar", box(9, 25, -80, -37.5, 19, 41))):
             if (v ^ zone).volume() > .5: bad.append(f"{k} : dans le champ {what}")
     # Les oreilles font le tour sans rien toucher.
-    around = placed["corps"] + placed["calotte"] + placed["visage"] + placed["queue"]
+    around = placed["corps"] + placed["calotte"] + placed["visage"] + placed["cadre-ecrans"] + placed["queue"]
     for deg in range(0, 360, 15):
         ear = placed["oreille"].translate([0, 0, -EAR_Z]).rotate([deg, 0, 0]).translate([0, 0, EAR_Z])
         if (ear ^ around).volume() > .5: bad.append(f"l'oreille frotte à {deg}°")

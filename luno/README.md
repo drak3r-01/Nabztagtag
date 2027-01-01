@@ -58,7 +58,7 @@ Les trois visages (deux écrans, un écran, sans écran) tiennent par les mêmes
 | Pièce d'essai | Ce qu'elle vérifie | Si ça ne va pas, dans `luno.py` |
 |---|---|---|
 | `cale-essai` | trois tailles de chaque trou, de la plus serrée (un point) à la plus lâche (trois points) : axe d'oreille, axe du moteur, aimant, vis M3 | le trou à deux points est celui des pièces. L'axe doit tourner librement, l'aimant entrer en forçant un peu. Sinon change `SLIDE`, `MOTOR_FIT`, `MAGNET_FIT` ou `SCREW` |
-| `cale-ecran` | un écran rond dans son creux | la taille de l'écran, partie « À MESURER » |
+| `cale-ecran` | un écran rond dans son creux, broches du côté de la fente. Il doit entrer sans forcer, le dos du circuit bleu au ras du plastique ou un peu plus bas | `CARD` et `ROUND`, partie « À MESURER » |
 | `cale-prise` | la prise USB-C dans son logement. Cale-la et colle-la une fois un câble branché, bien droit | `USB` |
 
 3. Imprime le reste.
@@ -71,13 +71,14 @@ Ouvre [`luno-h2d.3mf`](3d/luno-h2d.3mf) dans Bambu Studio. Les pièces sont déj
 
 | Plateau | Filament | Durée | Poids |
 |---|---|---|---|
-| 1 Essais, en premier | PETG | 0 h 50 | 20 g |
+| 1 Essais, en premier | PETG | 0 h 50 | 21 g |
 | 2 Mécanique | PETG | 4 h 30 | 96 g |
 | 3 Corps | PLA mat clair | 3 h | 150 g |
 | 4 Socle et calotte | PLA mat clair | 4 h | 72 g |
 | 5 Oreilles et queue | PLA mat clair **et** accent | 1 h 25 | 38 g |
 | 6 Lumières | PLA translucide | 0 h 20 | 10 g |
-| 7a, 7b **ou** 7c Visage | PLA noir | 0 h 25 | 9 à 13 g |
+| 7a Visage à deux écrans et son cadre | PLA noir | 0 h 42 | 18 g |
+| *ou* 7b, *ou* 7c, les autres visages | PLA noir | 0 h 25 | 11 à 13 g |
 
 Durées et poids sont calculés par OrcaSlicer. Compte environ 14 h 30 et 400 g pour un lapin. Un seul plateau demande deux couleurs à la fois : le cœur s'imprime dans l'oreille, il n'y a rien à coller.
 
@@ -110,6 +111,7 @@ Prends les STL, déjà posés dans le bon sens. Buse de 0,4 mm, couches de 0,2 m
 | `coeur-oreille` (à coller), `pastille-oreille` | 2 de chaque | accent | non |
 | `queue` | 1 | accent | un peu |
 | `visage-deux-ecrans` **ou** `visage-un-ecran` **ou** `visage-simple` | 1 | noir | non |
+| `cadre-ecrans`, avec `visage-deux-ecrans` seulement | 1 | noir | non |
 | `oeil-simple`, avec `visage-simple` seulement | 2 | translucide ou blanc | non |
 
 ### Les marges prévues
@@ -170,7 +172,7 @@ Dans cet ordre, en essayant à chaque fois :
 5. **Les capteurs d'oreilles**. Chacun a son propre bus, car ils ont la même adresse. Relie leur broche DIR au GND.
 6. **Le haut-parleur**, puis coche-le. Laisse libres les broches SD et GAIN de l'ampli.
 7. **Le micro**, puis coche-le. Sa broche L/R va au GND.
-8. **Les écrans**, puis choisis-les dans la liste. Les deux écrans partagent tous leurs fils sauf CS. Le câble fourni avec l'écran se branche dessus : rien à souder côté visage.
+8. **Les écrans**, puis choisis-les dans la liste. Les deux écrans partagent tous leurs fils sauf CS. Sur la carte bleue de 36 × 44 mm, des fils Dupont femelles se branchent sur les huit broches : rien à souder côté visage. SDA reçoit le fil MOSI, SCL le fil SCLK, RES le fil RST, BLK la lumière, VCC le 3,3 V. Les broches sont en bas une fois dans le visage, et le programme retourne l'image : des yeux à l'envers sur ta table, c'est normal.
 9. **Le lecteur de badges** : [interrupteur 1 sur ON, 2 sur OFF](https://shillehtek.com/blogs/shillehtek-product-manuals/pn532-nfc-rfid-reader-writer-module-v3-manual), puis coche-le.
 10. **Le radar**, puis coche-le. Il se nourrit de [5 V, sa sortie est en 3,3 V](https://www.sudo.is/docs/esphome/components/ld2410/HLK-LD2410C_manual_v1.00.pdf).
 
@@ -223,19 +225,22 @@ Le visage et la calotte tiennent par des petits aimants attirés par des vis en 
 **Le visage**
 
 12. Pousse le nez par derrière, une goutte de colle, sa lumière derrière lui. Fais de même pour les yeux sans écran.
-13. Pose les écrans et le micro dans leurs creux. Le petit trou du micro doit tomber en face du trou du visage.
+13. Avec deux écrans ronds : retire leur film, pose chacun dans son creux, la vitre vers l'avant et **les broches en bas**, près du nez. Essaie-les une dernière fois. Pousse ensuite les quatre picots du cadre dans les trous du visage : il serre les écrans. Une goutte de colle sur chaque picot, jamais sur un écran. Les aimants vont dans le cadre.
+14. Pose le micro dans son creux. Son petit trou doit tomber en face du trou du visage.
+
+![Le visage à deux écrans, vu de derrière : visage, écrans, cadre, micro](images/visage.jpg)
 
 **La calotte**
 
-14. Colle la touche à plat dans son creux, sous le sommet. Aucun vide entre elle et le plastique.
+15. Colle la touche à plat dans son creux, sous le sommet. Aucun vide entre elle et le plastique.
 
 **Fermer : cinq gestes**
 
-15. Visse la queue par l'intérieur du corps, puis descends le corps bien droit sur le mécanisme. Quatre vis M3 × 20 par dessous.
-16. Emboîte chaque oreille dans le six-pans de son axe et serre la vis M3 × 30, sans forcer.
-17. Branche les fils du visage par la niche, puis pose-le : il se met en place tout seul.
-18. Branche la touche, puis pose la calotte.
-19. Pousse le cache-vis de chaque oreille **après l'étalonnage**, sans colle : il faut pouvoir le ressortir.
+16. Visse la queue par l'intérieur du corps, puis descends le corps bien droit sur le mécanisme. Quatre vis M3 × 20 par dessous.
+17. Emboîte chaque oreille dans le six-pans de son axe et serre la vis M3 × 30, sans forcer.
+18. Branche les fils du visage par la niche, puis pose-le : il se met en place tout seul.
+19. Branche la touche, puis pose la calotte.
+20. Pousse le cache-vis de chaque oreille **après l'étalonnage**, sans colle : il faut pouvoir le ressortir.
 
 **Pour rouvrir** : soulève la calotte, tu atteins le lecteur, la touche et les branchements. Tire le visage par l'encoche du bas, tu atteins les écrans et le micro. Pour l'ESP32, l'ampli ou le radar : retire les deux oreilles et les quatre vis du dessous, le corps se lève.
 

@@ -29,7 +29,7 @@ HOW = {
     "socle": (CORPS, walls(3, 20)), "calotte": (CORPS, walls(3, 15) | FIN | ARBRE), "corps": (CORPS, walls(3, 15, seam_position="back") | BORD),
     "oreille": (CORPS, walls(4, 8)), "queue": (ACCENT, walls(2, 8) | ARBRE | BORD), "pastille-oreille": (ACCENT, walls(3, 100)),
     "anneau-lumineux": (CLAIR, walls(3, 100, seam_position="back")), "nez": (CLAIR, PLEIN), "oeil-simple": (CLAIR, PLEIN),
-    "visage-deux-ecrans": (NOIR, walls(4, 25)), "visage-un-ecran": (NOIR, walls(4, 25)), "visage-simple": (NOIR, walls(4, 25)),
+    "visage-deux-ecrans": (NOIR, walls(4, 25)), "cadre-ecrans": (NOIR, walls(4, 25)), "visage-un-ecran": (NOIR, walls(4, 25)), "visage-simple": (NOIR, walls(4, 25)),
 }
 EXTRA = {"oreille": "coeur", "calotte": "sans-support"}      # la deuxième pièce d'un objet double
 PLATES = [
@@ -39,7 +39,7 @@ PLATES = [
     ("4 Socle et calotte", "socle calotte"),
     ("5 Oreilles et queue", "oreille queue pastille-oreille"),
     ("6 Lumieres", "anneau-lumineux nez oeil-simple"),
-    ("7a Visage deux ecrans", "visage-deux-ecrans"),
+    ("7a Visage deux ecrans", "visage-deux-ecrans cadre-ecrans"),
     ("7b Visage un ecran", "visage-un-ecran"),
     ("7c Visage sans ecran", "visage-simple"),
 ]

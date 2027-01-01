@@ -24,8 +24,11 @@ rows = [
     ("Support du ventre", "interne", "corps", (0, -60, 0), "", P["support-ventre"]()),
     ("Rehausse du lecteur", "interne", "corps", (0, 0, 62), "badges", P["rehausse-lecteur"]()),
     ("Queue", "accent", "corps", (0, 45, UP), "", P["queue"]()),
-    ("Nez", "nez", "corps", (0, FRONT_Y - 14, UP), "", P["nez"]()),
+    ("Nez", "nez", "corps", (0, FRONT_Y - 14, UP), "ecran0", P["nez"]()),
+    ("Nez", "nez", "corps", (0, FRONT_Y - 14, UP), "ecran1", P["nez"]()),
+    ("Nez", "nez", "corps", (0, FRONT_Y - 14, UP), "ecrans2", nez_avance()),
     ("Visage deux écrans", "noir", "corps", (0, FRONT_Y, UP), "ecrans2", P["visage-deux-ecrans"]()),
+    ("Cadre des écrans", "interne", "corps", (0, FRONT_Y + 52, UP), "ecrans2", P["cadre-ecrans"]()),
     ("Visage un écran", "noir", "corps", (0, FRONT_Y, UP), "ecran1", P["visage-un-ecran"]()),
     ("Visage sans écran", "noir", "corps", (0, FRONT_Y, UP), "ecran0", P["visage-simple"]()),
     ("Œil lumineux", "oeil", "corps", (0, FRONT_Y - 14, UP), "ecran0", both(P["oeil-simple"]().translate([EYE_X, 0, 0]))),
@@ -47,9 +50,12 @@ for side, name in ((1, "gauche"), (-1, "droite")):
     for colour, m in board: rows.append(("Carte moteur ULN2003", colour, "corps", (side * 48, 0, 0), "", turn(m)))
     for colour, m in ((PURPLE, box(1.2, 2.8, -11.5, 11.5, EAR_Z - 11.5, EAR_Z + 11.5)), (BLACK, box(2.8, 4.3, -2.5, 2.5, EAR_Z - 2, EAR_Z + 2))):
         rows.append(("Capteur d'angle AS5600", colour, "corps", (side * 9, 0, 45), "capteurs", turn(m)))
-    glass = rod_y(17.8, FACE_Y + 1.9, FACE_Y + 3.6, side * EYE_X, FACE_Z)
-    rows.append(("Écran rond GC9A01", BLACK, "corps", (0, FRONT_Y + 38, UP), "ecrans2", glass))
-    rows.append(("Écran rond GC9A01", BLUE, "corps", (0, FRONT_Y + 38, UP), "ecrans2", rod_y(18.75, FACE_Y + 3.6, FACE_Y + 5, side * EYE_X, FACE_Z) + box(side * EYE_X - 9, side * EYE_X + 9, FACE_Y + 3.6, FACE_Y + 5, FACE_Z - 21.7, FACE_Z)))
+    place = (lambda m: m) if side > 0 else flip
+    glass = rod_y(17.8, GLASS_Y + .2, CARD_Y + .2, EYE_X, FACE_Z) + box(EYE_X - 10.5, EYE_X + 10.5, GLASS_Y + .2, CARD_Y + .2, FACE_Z, FACE_Z + 20.3)
+    pins8 = [EYE_X + 2.54 * (i - 3.5) for i in range(8)]
+    for colour, m in ((BLACK, glass), (BLUE, circuit(CARD_Y + .2, LENS)), (BLACK, box(EYE_X - 10.2, EYE_X + 10.2, LENS, LENS + 2.5, FACE_Z - 22.4, FACE_Z - 19.9)),
+                      (YELLOW, total([box(x - .3, x + .3, LENS + 2.5, LENS + 8.5, FACE_Z - 21.5, FACE_Z - 20.9) for x in pins8]))):
+        rows.append(("Écran rond GC9A01", colour, "corps", (0, FRONT_Y + 30, UP), "ecrans2", place(m)))
 
 pins = lambda x0, x1, y0, y1, z0, z1: total([box(x, x + .7, y0, y1, z, z + .7) for x in (x0, x1) for z in np.arange(z0, z1, 2.54)])
 add = lambda name, move, module, *shapes: rows.extend((name, c, "corps", move, module, m) for c, m in shapes)

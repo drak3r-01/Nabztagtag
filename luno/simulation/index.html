@@ -86,6 +86,7 @@ const NOTES = {
   'Écran rond GC9A01': 'Un œil par écran, 240 points de large.', 'Écran large ST7789': 'Les deux yeux sur un seul écran.', 'ESP32-S3': 'Le cerveau, avec le Wi-Fi. Modèle N16R8.', 'Haut-parleur': '40 mm, 3 W, il souffle par la grille du dessous.',
   'Ampli MAX98357A': 'Il reçoit le son en numérique et pousse le haut-parleur.', 'Lumières du ventre': 'Elles brillent à travers la paroi, plus fine ici.', 'Micro INMP441': 'Derrière un petit trou, en haut du visage.', 'Lecteur de badges PN532': 'Sous le crâne : il lit à travers le plastique.',
   'Radar de présence LD2410C': 'Il sent quelqu’un, même immobile, à travers le plastique.', 'Touche TTP223': 'Dans la calotte : elle sent la main à travers le plastique.', "Carte d'alimentation": 'Le condensateur et l’adaptateur de signal des lumières.', 'Prise USB-C': "L'alimentation : 5 V, 3 A."};
+NOTES['Cadre des écrans'] = 'Il serre les deux écrans contre le visage, et porte les aimants.';
 for (const k of ['deux écrans', 'un écran', 'sans écran']) NOTES['Visage ' + k] = 'Il tient par quatre petits aimants et se retire à la main. Les trois visages sont interchangeables.';
 
 // ── La scène ──
@@ -148,13 +149,13 @@ void main(){float lid=shape.x,joy=shape.y,rnd=shape.z,tilt=shape.w;
  float k=clamp(.5-d/max(fwidth(p.x),.001),0.,1.)*(.86+.14*clamp(-d2.y/tall,-1.,1.));
  float halo=exp(-max(d,0.)/size*16.)*.13*min(1.,lid*2.);
  gl_FragColor=vec4(vec3(.035,.035,.045)+ink*max(k,halo),1.);}`, {...eyeU, eye: {value: eye}, size: {value: size}}, {side: 2, extensions: {derivatives: true}});
-function eyePlane(shape, x, eye, size, off, unit) {   // off : où est l'œil dans son écran, en points
+function eyePlane(shape, x, y, eye, size, off, unit) {   // off : où est l'œil dans son écran, en points
   shape.rotateX(Math.PI / 2);
   const v = shape.attributes.position, at = new Float32Array(v.count * 2);
   for (let i = 0; i < v.count; i++) at[2 * i] = v.getX(i) * unit - off, at[2 * i + 1] = -v.getZ(i) * unit;
   shape.setAttribute('at', new T.BufferAttribute(at, 2));
   const m = new T.Mesh(shape, eyeMat(eye, size));
-  return m.position.set(x, FACE_Y + 1.85, FACE_Z), m;
+  return m.position.set(x, y, FACE_Z), m;
 }
 
 function eyes(dt, t) {
@@ -346,9 +347,9 @@ function build(rows) {
     m.castShadow = m.receiveShadow = r.aspect !== 'halo';
     m.userData = {name: r.nom, look: r.aspect, module: r.module, move: r.demonte, at: [0, 0, 0]}, pivot.add(m), meshes.push(m);
   }
-  const screens = [0, 1].map(e => [eyePlane(new T.CircleGeometry(16.2, 64), e ? EYE_X : -EYE_X, e, 240, 0, 240 / 32.4), 'ecrans2'])
-    .concat([0, 1].map(e => [eyePlane(new T.PlaneGeometry(21.35, 22.7), e ? 10.675 : -10.675, e, 170, e ? -15 : 15, 170 / 22.7), 'ecran1']));
-  for (const [m, module] of screens) m.userData = {name: module === 'ecran1' ? 'Écran large ST7789' : 'Écran rond GC9A01', module, move: [0, -57.5, 175], at: m.position.toArray()}, rabbit.add(m), meshes.push(m);
+  const screens = [0, 1].map(e => [eyePlane(new T.CircleGeometry(16.2, 64), e ? EYE_X : -EYE_X, -48.55, e, 240, 0, 240 / 32.4), 'ecrans2'])
+    .concat([0, 1].map(e => [eyePlane(new T.PlaneGeometry(21.35, 22.7), e ? 10.675 : -10.675, FACE_Y + 1.85, e, 170, e ? -15 : 15, 170 / 22.7), 'ecran1']));
+  for (const [m, module] of screens) m.userData = {name: module === 'ecran1' ? 'Écran large ST7789' : 'Écran rond GC9A01', module, move: [0, module === 'ecran1' ? -57.5 : -65.05, 175], at: m.position.toArray()}, rabbit.add(m), meshes.push(m);
 }
 
 // ── Montrer, cacher, démonter ──

@@ -1,6 +1,44 @@
 # La liste du matériel
 
-Une référence précise par pièce, avec sa page. Prix TTC et stocks **lus le 1er janvier 2027**, parfois sur une copie récente de la page : ils bougent, regarde avant de payer. La version complète revient à environ **102 € d'électronique et d'aimants**, sans les ports, les vis ni le filament.
+Une référence précise par pièce, avec sa page. Prix TTC et stocks **lus le 1er janvier 2027**, parfois sur une copie récente de la page : ils bougent, regarde avant de payer.
+
+Aucun site vérifié n'a tout. Le plus simple : **presque tout chez Otronic en une commande**, et les quatre pièces qu'il n'a pas ailleurs. La version complète revient à environ **80 €** si tu as déjà les deux écrans et les deux moteurs, sans les ports, les vis ni le filament.
+
+## Une seule commande chez Otronic
+
+[Otronic](https://www.otronic.fr) est aux Pays-Bas et livre en France : 8 € de port, et sa page annonce la livraison gratuite dès 59 €.
+
+| Pièce | Nombre | Prix | Remarque |
+|---|---|---|---|
+| [Carte ESP32-S3 **N16R8**](https://www.otronic.fr/fr/esp32-s3-n16r8-carte-de-developpement-16-mo-de-flash-et-8-mo-de-psram), OT1022 | 1 | 9,95 € | 44 broches, deux USB-C |
+| [Carte moteur ULN2003](https://www.otronic.nl/nl/uln2003-stepper-motor-driver-board.html) | 2 | 1,85 € | 34 × 18 mm annoncés, plus petite que prévu : elle se tient par des colliers |
+| [Touche TTP223B](https://www.otronic.nl/nl/touch-sensor-ttp223b) | 1 | 1,79 € | taille non donnée. Il faut le petit modèle, 15 × 11 mm |
+| [Prise USB-C femelle sur carte](https://www.otronic.nl/en/usb-c-female-socket-breakout-board), OT2308 | 1 | 0,90 € | 14,3 × 9 × 3,1 mm |
+| [Chargeur 5 V **3 A, sortie USB-A**](https://www.otronic.nl/en/power-supply-5v-3a-adapter-usb-female-universal), OT4742 | 1 | 6,49 € | |
+| [Condensateur 470 µF 25 V](https://www.otronic.nl/nl/condensator-470uf-25v-elektrolytisch-elco) | 2 | 1,50 € | côte à côte, ils remplacent le 1000 µF |
+| [Résistances de 220 Ω](https://www.otronic.nl/nl/10x-weerstand-220-ohm-1-4-watt-5-led-voorschakelweerstand), lot de 10 | 1 | 1,25 € | 220 Ω convient aussi bien que 330 Ω |
+| [Fils Dupont femelle-femelle](https://www.otronic.nl/en/dupont-jumper-cables-40-pieces-female-female-10-cm-jumper-wires-for-breadboard), 40 de 10 cm | 1 | 1,70 € | pour les broches des écrans. À rallonger |
+| *Son :* [micro INMP441](https://www.otronic.nl/en/omnidirectional-microphone-inmp441-mems-3-3v), OT6767 | 1 | 6,10 € | carte ronde de 14 mm |
+| *Son :* [ampli MAX98357A](https://www.otronic.nl/en/i2s-dac-with-3w-amplifier-max98357a), OT6745 | 1 | 5,35 € | |
+| *Son :* [haut-parleur 3 W de 40 mm](https://www.otronic.nl/en/speaker-3w-40mm.html) | 1 | 4,90 € | Ø 40 mm, 19 mm de haut |
+| *Badges :* [lecteur PN532](https://www.otronic.nl/en/pn532-rfid-nfc-kit-with-s50-card-and-s50-key-tag) avec carte et porte-clés | 1 | 6,60 € | 43 × 40 mm |
+| *Présence :* [radar LD2410C](https://www.otronic.nl/en/ld2410c-24ghz-human-presence-sensor-module) | 1 | 6,99 € | 22 × 16 mm |
+| **Total** | | **58,72 €** | 28,78 € sans son, badges ni radar |
+
+Si tu n'as pas tout, il vend aussi le [moteur 28BYJ-48](https://www.otronic.nl/nl/5v-4-phase-stappenmotor-28byj-48.html) à 2,95 € et l'[écran rond](https://www.otronic.fr/fr/lcd-tft-rond-1-28-240-240-gc9a01-spi-pour-arduino) sur carte de 36 × 44 mm à 8,99 €.
+
+**Ce qu'Otronic n'a pas.** Ces pièces se trouvent toutes sur Amazon.fr. Je n'ai pas pu y lire les prix ni les stocks, et elles y sont souvent vendues par lots :
+
+| Pièce | Nombre | Sur Amazon.fr | Pour comparer |
+|---|---|---|---|
+| Capteur d'angle AS5600 **avec son aimant** | 2 | [lot de 2](https://www.amazon.fr/Hailege-Magnetic-Measurement-Encoder-Precision/dp/B0B778L7T3) | 6,00 € les deux, TinyTronics |
+| Ruban WS2812B, 60 lumières par mètre, IP30, 1 m | 1 | [BTF-LIGHTING](https://www.amazon.fr/BTF-LIGHTING-60pixels-Individuellement-adressable-Non-%C3%A9tanche/dp/B01CDTE9UC) | 11,50 €, TinyTronics |
+| Puce SN74AHCT125N, DIP-14 | 1 | [lot de 5](https://www.amazon.fr/-/en/SN74AHCT125N-74AHCT125-3-State-Compatible-Breadboard/dp/B0DPJ97N15) | 1,00 €, TinyTronics |
+| Aimants 6 × 2 mm | 8 | [lot de 20](https://www.amazon.fr/Aimant-N%C3%A9odyme-Morceaux-aimant-Extr%C3%AAmement/dp/B0187AM0L6) | 3,10 € les 10, Supermagnete |
+
+Il reste une petite plaque à trous, à couper à 18 × 34 mm : n'importe laquelle.
+
+Le reste de cette page donne le détail par boutique, pour comparer ou remplacer une pièce.
 
 ## TinyTronics (Pays-Bas)
 
@@ -18,17 +56,9 @@ Une référence précise par pièce, avec sa page. Prix TTC et stocks **lus le 1
 
 Ajoute une résistance de 330 Ω, 1/4 W (n'importe laquelle).
 
-## Otronic (Pays-Bas, livre en France)
+## La carte, la prise et le chargeur d'Otronic
 
-| Pièce | Référence | Nombre | Prix | Cotes de la page |
-|---|---|---|---|---|
-| Carte ESP32-S3 **N16R8**, 44 broches, deux USB-C | [OT1022](https://www.otronic.fr/fr/esp32-s3-n16r8-carte-de-developpement-16-mo-de-flash-et-8-mo-de-psram) | 1 | 9,95 € | non données : la place prévue est de 28 × 70 mm |
-| Micro INMP441, carte ronde | [OT6767](https://www.otronic.nl/en/omnidirectional-microphone-inmp441-mems-3-3v) | 1 | 6,10 € | 14 × 14 mm |
-| Ampli MAX98357A | [OT6745](https://www.otronic.nl/en/i2s-dac-with-3w-amplifier-max98357a) | 1 | 5,35 € | non données. Le modèle d'Adafruit, dont il reprend la description, fait [19,4 × 17,8 mm](https://www.adafruit.com/product/3006) |
-| Prise USB-C femelle sur carte | [OT2308](https://www.otronic.nl/en/usb-c-female-socket-breakout-board) | 1 | 0,90 € | 14,3 × 9 × 3,1 mm |
-| Chargeur 5 V **3 A, sortie USB-A** | [OT4742](https://www.otronic.nl/en/power-supply-5v-3a-adapter-usb-female-universal) | 1 | 6,49 € | |
-
-Avec ce chargeur, prends un **câble USB-A vers USB-C** donné pour 3 A. La page de la prise ne dit pas si elle a ses deux résistances de 5,1 kΩ : sans elles, un chargeur à sortie USB-C ne donnerait rien, alors qu'un chargeur USB-A marche toujours.
+La page de la carte ne donne pas ses dimensions : la place prévue est de 28 × 70 mm. Avec ce chargeur, prends un **câble USB-A vers USB-C** donné pour 3 A. La page de la prise ne dit pas si elle a ses deux résistances de 5,1 kΩ : sans elles, un chargeur à sortie USB-C ne donnerait rien, alors qu'un chargeur USB-A marche toujours.
 
 L'original d'Espressif, [ESP32-S3-DevKitC-1-N16R8](https://www.tinytronics.nl/en/development-boards/microcontroller-boards/with-wi-fi/espressif-esp32-s3-devkitc-1-n16r8-16mb-flash-8mb-psram) (63 × 26 mm, 20 €), convient aussi, avec 2 à 4 semaines de délai. Les broches doivent être dans le même ordre que sur le [plan d'Espressif](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html) : lis les noms imprimés sur la carte, ce sont eux qui comptent.
 
@@ -38,10 +68,9 @@ L'original d'Espressif, [ESP32-S3-DevKitC-1-N16R8](https://www.tinytronics.nl/en
 |---|---|---|---|---|
 | Radar **HLK-LD2410C** (le C compte) | [OpenELAB](https://openelab.io/products/hlk-ld2410c-24ghz-human-precense-radar-module) | 1 | 2,90 € | 16 × 22 mm. Pas une version longue de 7 × 35 mm |
 | Lecteur de badges PN532 **V3**, avec une carte et un porte-clés | [TB-PN532-V3, OpenELAB](https://openelab.io/products/pn532-nfc-rfid-v3-kit-unsoldered-header) | 1 | 3,10 € | 42 × 40 mm |
-| Écran rond GC9A01 **Waveshare 19192** | [WV19192, Kubii](https://www.kubii.com/en/displays-supports/3242-128inch-round-lcd-screen-3272496305625.html) | 2 | 14,95 € | carte **ronde** de 37,5 mm, 40,4 mm avec sa languette, câble compris |
 | Aimant 6 × 2 mm, lot de 10 | [S-06-02-N](https://www.supermagnete.fr/eng/disc-magnets-neodymium/disc-magnet-6mm-2mm_S-06-02-N) | 1 | 3,10 € | visage et calotte |
 
-**Attention aux écrans.** Il existe un GC9A01 moins cher sur une carte **rectangulaire de 36 × 44 mm** (TinyTronics, Otronic, AliExpress) : il n'entre pas dans la tête.
+**Les écrans ronds.** Il en faut deux, du modèle GC9A01 de 1,28 pouce sur une **carte bleue de 36 × 44 mm aux coins coupés**, huit broches, marquée « 1.28" TFT V1.0 ». C'est le plus courant. Le visage est dessiné pour lui. La carte ronde de Waveshare (19192) n'entre plus dans ce visage.
 
 *Au lieu des deux écrans ronds*, un seul écran large : [Waveshare 23822](https://www.waveshare.com/1.9inch-lcd-module.htm), ST7789 de 1,9 pouce, 51,2 × 27,3 mm.
 
@@ -82,9 +111,11 @@ Une imprimante 3D avec un plateau de 180 mm au moins, un fer à souder, un multi
 |---|---|---|
 | Moteur : Ø 28 mm, 20 mm d'épaisseur, axe de 5 mm et 3 mm entre méplats | [ProtoSupplies](https://protosupplies.com/product/stepper-motor-with-uln2003a-driver-board/) | bonne |
 | Moteur : trous à 35 mm, axe décalé de 8 mm | [KapyCAD](https://kapycad.com/en/academy/power-and-motors/28byj-48-and-uln2003). [BerryBase](https://www.berrybase.de/en/28byj-48-stepper-motor-5v-dc-uln2003a-driver-board) écrit 32 mm | **à mesurer** |
-| Écran rond : 32,4 mm visibles, carte de 37,5 mm | [Waveshare](https://www.waveshare.com/1.28inch-lcd-module.htm) | bonne |
+| Écran rond : 32,4 mm visibles | écrit au dos de la carte | bonne |
+| Écran rond : carte de 36 × 44 mm | [Otronic](https://www.otronic.fr/fr/lcd-tft-rond-1-28-240-240-gc9a01-spi-pour-arduino) | bonne |
+| Écran rond : coins coupés, centre de la vitre, place des broches | relevés sur deux photos de la carte, redressées | à 0,5 mm près : `cale-ecran` le vérifie |
 | Écran rond : verre de 35,6 × 37,7 mm, 1,56 mm d'épaisseur | [fiche Midas](https://www.farnell.com/datasheets/3799732.pdf) d'un écran de même taille | moyenne : `cale-ecran` le vérifie |
-| Écran rond : largeur de sa languette, 22 mm au plus | supposée, le plan n'a pas pu être lu | **à mesurer** |
+| Écran rond : épaisseur de la vitre collée et du circuit, 3,6 mm au plus | supposée | `cale-ecran` le vérifie |
 | Écran large : 51,2 × 27,3 mm, 42,7 × 22,7 mm visibles | [Waveshare](https://www.waveshare.com/1.9inch-lcd-module.htm) | bonne |
 | Radar, capteurs, touche, cartes moteur, haut-parleur, micro | pages des produits ci-dessus | bonne |
 | Lecteur de badges : 42,7 × 40,4 mm | [ShillehTek](https://shillehtek.com/blogs/shillehtek-product-manuals/pn532-nfc-rfid-reader-writer-module-v3-manual) | bonne, il est collé à la mousse |
