@@ -1,0 +1,60 @@
+module,référence,utilité,broche du module,va à,rôle
+Moteur de l'oreille gauche,carte ULN2003 + 28BYJ-48,toujours,IN1,GPIO4,"moteur, bobine 1"
+Moteur de l'oreille gauche,carte ULN2003 + 28BYJ-48,toujours,IN2,GPIO5,"moteur, bobine 2"
+Moteur de l'oreille gauche,carte ULN2003 + 28BYJ-48,toujours,IN3,GPIO6,"moteur, bobine 3"
+Moteur de l'oreille gauche,carte ULN2003 + 28BYJ-48,toujours,IN4,GPIO7,"moteur, bobine 4"
+Moteur de l'oreille gauche,carte ULN2003 + 28BYJ-48,toujours,+,5 V (alimentation),
+Moteur de l'oreille gauche,carte ULN2003 + 28BYJ-48,toujours,−,GND,
+Moteur de l'oreille droite,carte ULN2003 + 28BYJ-48,toujours,IN1,GPIO15,"moteur, bobine 1"
+Moteur de l'oreille droite,carte ULN2003 + 28BYJ-48,toujours,IN2,GPIO16,"moteur, bobine 2"
+Moteur de l'oreille droite,carte ULN2003 + 28BYJ-48,toujours,IN3,GPIO17,"moteur, bobine 3"
+Moteur de l'oreille droite,carte ULN2003 + 28BYJ-48,toujours,IN4,GPIO18,"moteur, bobine 4"
+Moteur de l'oreille droite,carte ULN2003 + 28BYJ-48,toujours,+,5 V (alimentation),
+Moteur de l'oreille droite,carte ULN2003 + 28BYJ-48,toujours,−,GND,
+Écrans,"2 × GC9A01 ronds, ou 1 × ST7789 large",facultatif,VCC,3V3 (ESP32),
+Écrans,"2 × GC9A01 ronds, ou 1 × ST7789 large",facultatif,GND,GND,
+Écrans,"2 × GC9A01 ronds, ou 1 × ST7789 large",facultatif,RST,RST (ESP32),"remise à zéro, avec la carte"
+Écrans,"2 × GC9A01 ronds, ou 1 × ST7789 large",facultatif,BL,GPIO8,éclairage
+Écrans,"2 × GC9A01 ronds, ou 1 × ST7789 large",facultatif,DC,GPIO46,donnée ou ordre
+Écrans,"2 × GC9A01 ronds, ou 1 × ST7789 large",facultatif,CS écran droit,GPIO9,deux écrans seulement
+Écrans,"2 × GC9A01 ronds, ou 1 × ST7789 large",facultatif,CS écran gauche,GPIO10,ou l'écran unique
+Écrans,"2 × GC9A01 ronds, ou 1 × ST7789 large",facultatif,SDA (MOSI),GPIO11,données
+Écrans,"2 × GC9A01 ronds, ou 1 × ST7789 large",facultatif,SCL (SCK),GPIO12,horloge
+Micro,INMP441,facultatif,SD,GPIO3,le son
+Micro,INMP441,facultatif,SCK,GPIO14,horloge
+Micro,INMP441,facultatif,WS,GPIO21,horloge des mots
+Micro,INMP441,facultatif,L/R,GND,voie gauche
+Micro,INMP441,facultatif,VDD,3V3 (ESP32),
+Micro,INMP441,facultatif,GND,GND,
+Radar de présence,LD2410C,facultatif,OUT,GPIO13,il y a quelqu'un
+Radar de présence,LD2410C,facultatif,VCC,5 V (alimentation),
+Radar de présence,LD2410C,facultatif,GND,GND,
+Capteur de l'oreille gauche,AS5600,conseillé,VCC,3V3 (ESP32),
+Capteur de l'oreille gauche,AS5600,conseillé,GND,GND,
+Capteur de l'oreille gauche,AS5600,conseillé,DIR,GND,
+Capteur de l'oreille gauche,AS5600,conseillé,SDA,GPIO1,I²C gauche
+Capteur de l'oreille gauche,AS5600,conseillé,SCL,GPIO2,I²C gauche
+Lecteur de badges,"PN532, sélecteurs sur I²C",facultatif,SDA,GPIO1,I²C gauche
+Lecteur de badges,"PN532, sélecteurs sur I²C",facultatif,SCL,GPIO2,I²C gauche
+Lecteur de badges,"PN532, sélecteurs sur I²C",facultatif,VCC,3V3 (ESP32),
+Lecteur de badges,"PN532, sélecteurs sur I²C",facultatif,GND,GND,
+Capteur de l'oreille droite,AS5600,conseillé,SDA,GPIO42,I²C droit
+Capteur de l'oreille droite,AS5600,conseillé,SCL,GPIO41,I²C droit
+Capteur de l'oreille droite,AS5600,conseillé,VCC,3V3 (ESP32),
+Capteur de l'oreille droite,AS5600,conseillé,GND,GND,
+Capteur de l'oreille droite,AS5600,conseillé,DIR,GND,
+Ampli et haut-parleur,MAX98357A + 4 Ω 3 W,facultatif,BCLK,GPIO40,horloge
+Ampli et haut-parleur,MAX98357A + 4 Ω 3 W,facultatif,LRC,GPIO39,gauche ou droite
+Ampli et haut-parleur,MAX98357A + 4 Ω 3 W,facultatif,DIN,GPIO47,le son
+Ampli et haut-parleur,MAX98357A + 4 Ω 3 W,facultatif,VIN,5 V (alimentation),
+Ampli et haut-parleur,MAX98357A + 4 Ω 3 W,facultatif,GND,GND,
+Touche de la tête,TTP223,toujours,SIG,GPIO38,une main est là
+Touche de la tête,TTP223,toujours,VCC,3V3 (ESP32),
+Touche de la tête,TTP223,toujours,GND,GND,
+Adaptateur des lumières,74AHCT125,toujours,1A (broche 2),GPIO48,données du ruban
+Adaptateur des lumières,74AHCT125,toujours,1OE (broche 1),GND,
+Adaptateur des lumières,74AHCT125,toujours,GND (broche 7),GND,
+Adaptateur des lumières,74AHCT125,toujours,VCC (broche 14),5 V (alimentation),
+ESP32-S3-DevKitC-1,N16R8,toujours,5V,5 V (alimentation),
+ESP32-S3-DevKitC-1,N16R8,toujours,GND,GND,
+Ruban WS2812B,18 lumières,toujours,DIN,"74AHCT125, broche 3, à travers 330 Ω",données

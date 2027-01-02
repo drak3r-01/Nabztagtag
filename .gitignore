@@ -3,3 +3,10 @@ server/data/
 server/nabaztag
 __pycache__/
 sortie/
+.pio/
+luno/firmware/test/test
+luno/firmware/test/sim
+luno/firmware/test/essai.mp3
+luno/firmware/test/voix.wav
+luno/firmware/test/yeux.ppm
+__pycache__/
