@@ -10,8 +10,9 @@ Luno est un lapin connecté **original** : sa forme, son nom, ses sons et ses lu
 > |---|---|
 > | Le cœur du programme | Essayé avec le vrai serveur sur un Luno émulé : 15 scénarios, de la connexion à la coupure du serveur |
 > | La partie ESP32 | Elle se compile sans erreur. Elle n'a jamais tourné sur une carte |
-> | Les pièces 3D | Calculées : fermées, sans paroi trop fine, elles s'emboîtent sans se toucher, chaque partie se monte sans accrocher, les oreilles font le tour. Jamais imprimées |
-| Le projet pour la Bambu Lab H2D | Ses 9 plateaux se découpent sans erreur dans OrcaSlicer 2.5.3, avec les réglages officiels de Bambu Lab. Pas ouvert dans Bambu Studio, jamais imprimé |
+> | Les pièces 3D | Calculées : fermées, sans paroi trop fine, elles s'emboîtent sans se toucher, chaque partie se monte sans accrocher, les oreilles font le tour. Une seule a été essayée en vrai : la fixation des moteurs, et les trous tombent en face |
+> | Le projet pour la Bambu Lab H2D | Ses 9 plateaux se découpent sans erreur dans OrcaSlicer 2.5.3, avec les réglages officiels de Bambu Lab. Pas ouvert dans Bambu Studio, jamais imprimé |
+> | Le montage | Les 25 étapes sont rejouées par calcul, du lapin fini au lapin démonté : aucune pièce n'en traverse une autre. Jamais fait en vrai, et les fils ne sont pas dans le calcul |
 > | Le câblage | Comparé automatiquement au programme. Les tensions et les broches viennent des fiches techniques. Jamais branché |
 >
 > Attends-toi donc à quelques retouches. Achète et essaie dans l'ordre du guide : chaque étape vérifie la suivante avant que tu aies tout collé.
@@ -26,7 +27,8 @@ Luno est un lapin connecté **original** : sa forme, son nom, ses sons et ses lu
 | [`cablage/schema.svg`](cablage/schema.svg) | le schéma de câblage (aussi en PDF, PNG, et en tableau dans `branchements.csv`) |
 | [`MATERIEL.md`](MATERIEL.md) | la liste de tout ce qu'il faut acheter |
 | [`firmware/`](firmware) | le code source |
-| [`simulation/`](simulation) | le lapin animé en 3D |
+| [`guide/MONTAGE.md`](guide/MONTAGE.md) | le montage en 25 étapes et en images. `guide/livre.py` en fait le livre complet, en PDF |
+| [`simulation/`](simulation) | le lapin animé en 3D, et son montage pas à pas |
 
 ## 1. Choisir ses modules
 
@@ -72,7 +74,7 @@ Ouvre [`luno-h2d.3mf`](3d/luno-h2d.3mf) dans Bambu Studio. Les pièces sont déj
 | Plateau | Filament | Durée | Poids |
 |---|---|---|---|
 | 1 Essais, en premier | PETG | 0 h 50 | 21 g |
-| 2 Mécanique | PETG | 4 h 30 | 96 g |
+| 2 Mécanique | PETG | 4 h 35 | 97 g |
 | 3 Corps | PLA mat clair | 3 h | 150 g |
 | 4 Socle et calotte | PLA mat clair | 4 h | 72 g |
 | 5 Oreilles et queue | PLA mat clair **et** accent | 1 h 25 | 38 g |
@@ -165,7 +167,7 @@ Le serveur est celui de ce dépôt, sans rien y changer. Le port **5222** doit a
 
 Dans cet ordre, en essayant à chaque fois :
 
-1. **L'alimentation** : prise USB-C, condensateur (la patte marquée − au GND), broches 5V et GND de l'ESP32. Il démarre et rejoint le Wi-Fi.
+1. **L'alimentation** : prise USB-C, condensateur de 470 µF (la patte marquée − au GND), broches 5V et GND de l'ESP32. Il démarre et rejoint le Wi-Fi.
 2. **Les lumières** : le 74AHCT125, la résistance, puis le ruban coupé en morceaux : 1 pour le nez, 3 pour le ventre, 12 pour l'anneau, 2 pour les yeux si tu n'as pas d'écran. Suis les flèches du ruban. L'anneau respire en violet quand le serveur répond ; il tourne en bleu tant qu'il le cherche.
 3. **La touche** : pose un doigt, il fait un bruit ou remue.
 4. **Les moteurs**, sans rien dessus. Les prises des moteurs entrent dans leur carte dans un seul sens.
@@ -193,54 +195,16 @@ Prends du fil de 0,3 mm² pour le 5 V et le GND. Le 3V3 vient du régulateur de 
 
 ![Vue éclatée](images/eclate.jpg)
 
-La [simulation](simulation) montre chaque pièce à sa place : mets-la sur « Démonté » et touche une pièce pour lire son nom.
+Le montage tient en 25 étapes, une image chacune : **[les étapes, en images](guide/MONTAGE.md)**. La [simulation](simulation) montre les mêmes, animées : choisis « Montage », et fais tourner la scène avec le doigt.
 
-**Les axes d'oreilles**
+| Étapes | Ce que tu montes |
+|---|---|
+| 1 à 10 | la mécanique : axes, moteurs, cartes, capteurs, lecteur de badges |
+| 11 à 15 | le socle : haut-parleur, prise, lumières, ampli, radar. **Essaie tout ici, avant de fermer** |
+| 16 à 20 | la coque : corps, visage, calotte |
+| 21 à 25 | l'assemblage final, puis l'étalonnage |
 
-1. Colle l'aimant au bout de l'axe, au ras. Vérifie avant de coller que le capteur le voit : la page de Luno le dit.
-2. Passe le joint torique dans la gorge de la roue d'oreille, puis enfile la roue sur l'axe, le moyeu fendu vers l'extérieur. Elle doit tourner en forçant un peu : c'est l'embrayage. Elle glisse trop : mets un joint plus serré ou deux tours de ruban sous le joint.
-3. Enfile l'axe par l'extérieur du châssis, puis pousse le clip dans sa rainure, à l'intérieur.
-
-**Le châssis**
-
-4. Glisse les moteurs par l'avant, leur axe vers l'extérieur. Quatre vis M3 × 10 et quatre écrous. Pousse la roue de 30 dents sur l'axe. Les deux roues doivent tourner sans point dur.
-5. Attache les cartes des moteurs sur les flancs avec des colliers, l'ESP32 à l'arrière, prises vers le bas, et la petite carte d'alimentation à côté.
-6. Visse le plateau des capteurs dessus, capteurs vers le bas entre les deux axes. Il doit rester environ 1 mm entre l'aimant et la puce, sans se toucher. Colle la rehausse sur le plateau, puis le lecteur de badges sur la rehausse, à la mousse.
-
-**Le socle**
-
-7. Colle le haut-parleur dans sa cuvette, la membrane vers le bas, et la prise USB-C dans son logement.
-8. Colle les 12 lumières autour de la petite paroi, vers l'extérieur. Pars de la prise, passe par son côté gauche, puis devant, puis son côté droit, et arrête-toi à l'ouverture de l'ESP32.
-9. Pose l'anneau. Visse le châssis (4 vis M3 × 10 fraisées, par dessous), puis le support du ventre (2 vis M3 × 16) avec ses trois lumières en haut, l'ampli derrière et le radar dans sa fenêtre, sous les lumières.
-
-**À ce stade, tout le mécanisme est accessible. Branche-le et essaie tout avant de continuer.**
-
-**Les aimants et leurs vis**
-
-Le visage et la calotte tiennent par des petits aimants attirés par des vis en acier. Il n'y a pas de sens à respecter.
-
-10. Visse huit vis M3 × 8 fraisées dans le corps, à ras : quatre dans la niche du visage, quatre sur le bord du haut. Il faut de l'acier : l'inox n'est presque pas attiré.
-11. Colle un aimant de 6 × 2 mm dans chacun des huit creux, quatre derrière le visage et quatre sous la calotte. Au ras, sans dépasser.
-
-**Le visage**
-
-12. Pousse le nez par derrière, une goutte de colle, sa lumière derrière lui. Fais de même pour les yeux sans écran.
-13. Avec deux écrans ronds : retire leur film, pose chacun dans son creux, la vitre vers l'avant et **les broches en bas**, près du nez. Essaie-les une dernière fois. Pousse ensuite les quatre picots du cadre dans les trous du visage : il serre les écrans. Une goutte de colle sur chaque picot, jamais sur un écran. Les aimants vont dans le cadre.
-14. Pose le micro dans son creux. Son petit trou doit tomber en face du trou du visage.
-
-![Le visage à deux écrans, vu de derrière : visage, écrans, cadre, micro](images/visage.jpg)
-
-**La calotte**
-
-15. Colle la touche à plat dans son creux, sous le sommet. Aucun vide entre elle et le plastique.
-
-**Fermer : cinq gestes**
-
-16. Visse la queue par l'intérieur du corps, puis descends le corps bien droit sur le mécanisme. Quatre vis M3 × 20 par dessous.
-17. Emboîte chaque oreille dans le six-pans de son axe et serre la vis M3 × 30, sans forcer.
-18. Branche les fils du visage par la niche, puis pose-le : il se met en place tout seul.
-19. Branche la touche, puis pose la calotte.
-20. Pousse le cache-vis de chaque oreille **après l'étalonnage**, sans colle : il faut pouvoir le ressortir.
+![Le visage à deux écrans, vu de derrière : visage, écrans, cadre](guide/images/etape-18.jpg)
 
 **Pour rouvrir** : soulève la calotte, tu atteins le lecteur, la touche et les branchements. Tire le visage par l'encoche du bas, tu atteins les écrans et le micro. Pour l'ESP32, l'ampli ou le radar : retire les deux oreilles et les quatre vis du dessous, le corps se lève.
 
@@ -324,7 +288,7 @@ python3 ../../cablage/cablage.py            # redessine le schéma et le compare
 cd ../../simulation && python3 -m http.server   # puis http://localhost:8000
 ```
 
-Tu changes une broche ? Change `firmware/src/pins.h` **et** `cablage/cablage.py` : le second refuse de passer s'ils ne disent pas la même chose. Tu changes une pièce ? `luno.py`, puis `scene.py` pour la simulation et `bambu.py` pour le projet de la H2D (il lui faut OrcaSlicer).
+Tu changes une broche ? Change `firmware/src/pins.h` **et** `cablage/cablage.py` : le second refuse de passer s'ils ne disent pas la même chose. Tu changes une pièce ? `luno.py`, puis `montage.py`, qui refait tout le montage par calcul et met à jour la simulation, et `bambu.py` pour le projet de la H2D (il lui faut OrcaSlicer). Tu changes une étape ? Seulement `montage.py`. Ensuite `guide/rendu.js` refait les images et `guide/livre.py` refait le livre.
 
 ### Pourquoi l'ESP32-S3
 

@@ -11,11 +11,11 @@ Aucun site vérifié n'a tout. Le plus simple : **presque tout chez Otronic en u
 | Pièce | Nombre | Prix | Remarque |
 |---|---|---|---|
 | [Carte ESP32-S3 **N16R8**](https://www.otronic.fr/fr/esp32-s3-n16r8-carte-de-developpement-16-mo-de-flash-et-8-mo-de-psram), OT1022 | 1 | 9,95 € | 44 broches, deux USB-C |
-| [Carte moteur ULN2003](https://www.otronic.nl/nl/uln2003-stepper-motor-driver-board.html) | 2 | 1,85 € | 34 × 18 mm annoncés, plus petite que prévu : elle se tient par des colliers |
+| [Carte moteur ULN2003](https://www.otronic.nl/nl/uln2003-stepper-motor-driver-board.html) | 2 | 1,85 € | 34 × 18 mm annoncés. Le modèle vert X113647, 35 × 32 mm, convient aussi : des colliers tiennent l'un ou l'autre |
 | [Touche TTP223B](https://www.otronic.nl/nl/touch-sensor-ttp223b) | 1 | 1,79 € | taille non donnée. Il faut le petit modèle, 15 × 11 mm |
 | [Prise USB-C femelle sur carte](https://www.otronic.nl/en/usb-c-female-socket-breakout-board), OT2308 | 1 | 0,90 € | 14,3 × 9 × 3,1 mm |
 | [Chargeur 5 V **3 A, sortie USB-A**](https://www.otronic.nl/en/power-supply-5v-3a-adapter-usb-female-universal), OT4742 | 1 | 6,49 € | |
-| [Condensateur 470 µF 25 V](https://www.otronic.nl/nl/condensator-470uf-25v-elektrolytisch-elco) | 2 | 1,50 € | côte à côte, ils remplacent le 1000 µF |
+| [Condensateur 470 µF 25 V](https://www.otronic.nl/nl/condensator-470uf-25v-elektrolytisch-elco) | 1 | 1,50 € | un seul suffit pour 18 lumières, et il tient sur la petite carte |
 | [Résistances de 220 Ω](https://www.otronic.nl/nl/10x-weerstand-220-ohm-1-4-watt-5-led-voorschakelweerstand), lot de 10 | 1 | 1,25 € | 220 Ω convient aussi bien que 330 Ω |
 | [Fils Dupont femelle-femelle](https://www.otronic.nl/en/dupont-jumper-cables-40-pieces-female-female-10-cm-jumper-wires-for-breadboard), 40 de 10 cm | 1 | 1,70 € | pour les broches des écrans. À rallonger |
 | *Son :* [micro INMP441](https://www.otronic.nl/en/omnidirectional-microphone-inmp441-mems-3-3v), OT6767 | 1 | 6,10 € | carte ronde de 14 mm |
@@ -23,7 +23,7 @@ Aucun site vérifié n'a tout. Le plus simple : **presque tout chez Otronic en u
 | *Son :* [haut-parleur 3 W de 40 mm](https://www.otronic.nl/en/speaker-3w-40mm.html) | 1 | 4,90 € | Ø 40 mm, 19 mm de haut |
 | *Badges :* [lecteur PN532](https://www.otronic.nl/en/pn532-rfid-nfc-kit-with-s50-card-and-s50-key-tag) avec carte et porte-clés | 1 | 6,60 € | 43 × 40 mm |
 | *Présence :* [radar LD2410C](https://www.otronic.nl/en/ld2410c-24ghz-human-presence-sensor-module) | 1 | 6,99 € | 22 × 16 mm |
-| **Total** | | **58,72 €** | 28,78 € sans son, badges ni radar |
+| **Total** | | **57,22 €** | 27,28 € sans son, badges ni radar |
 
 Si tu n'as pas tout, il vend aussi le [moteur 28BYJ-48](https://www.otronic.nl/nl/5v-4-phase-stappenmotor-28byj-48.html) à 2,95 € et l'[écran rond](https://www.otronic.fr/fr/lcd-tft-rond-1-28-240-240-gc9a01-spi-pour-arduino) sur carte de 36 × 44 mm à 8,99 €.
 
@@ -51,7 +51,7 @@ Le reste de cette page donne le détail par boutique, pour comparer ou remplacer
 | Haut-parleur 4 Ω 3 W | [000272](https://www.tinytronics.nl/en/audio/speakers/speakers/small-speaker-4%CF%89-3w) | 1 | 2,00 € | Ø 39 mm, 18 mm de haut |
 | Ruban WS2812B, 60 lumières par mètre, 1 m | [000438](https://www.tinytronics.nl/en/lighting/led-strips/led-strips/worldsemi-ws2812b-digital-5050-rgb-led-strip-60-leds-1m) | 1 | 11,50 € | 10 mm de large. Il en faut 30 cm |
 | Puce SN74AHCT125N, DIP-14 | [003161](https://www.tinytronics.nl/en/components/ics-and-microcontroller-chips/ics/sn74ahct125n-4-channel-level-converter-3.3v-to-5v-14-pin-dip) | 1 | 1,00 € | délai de 2 à 4 semaines annoncé |
-| Condensateur 1000 µF 25 V, lot de 5 | [AISHI](https://www.tinytronics.nl/en/components/capacitors/aishi-elektrolytic-capacitor-1000uf-25v-5-pieces) | 1 | 1,10 € | 22 mm de long au plus |
+| Ou un condensateur de 1000 µF 25 V, lot de 5 | [AISHI](https://www.tinytronics.nl/en/components/capacitors/aishi-elektrolytic-capacitor-1000uf-25v-5-pieces) | 1 | 1,10 € | trop haut pour tenir debout sur la petite carte : à coucher |
 | Plaque à trous 2 × 8 cm, à recouper | [PCB2x8DUB](https://www.tinytronics.nl/en/tools-and-mounting/prototyping-supplies/experiment-pcbs/experiment-pcb-2cm*8cm-double-sided) | 1 | 0,60 € | à couper à 18 × 34 mm |
 
 Ajoute une résistance de 330 Ω, 1/4 W (n'importe laquelle).
@@ -91,8 +91,9 @@ Obligatoires : carte ESP32, moteurs et leurs cartes, touche, ruban, puce 74AHCT1
 | Vis M3 × 8, tête fraisée **DIN 7991**, en **acier** (pas en inox) | 8 | ce que les aimants attirent : visage (4) et calotte (4) |
 | Aimant rond 6 × 2 mm, ordinaire | 8 | visage (4) et calotte (4), pris dans le lot de 10. Ne les confonds pas avec les deux aimants diamétraux des oreilles |
 | Joint torique en caoutchouc (NBR), **9 mm d'intérieur, 2 mm d'épaisseur** | 2 | l'embrayage des oreilles |
-| Colliers de serrage, 2,5 mm de large | une dizaine | cartes et fils |
-| Mousse adhésive double face, colle | un peu | touche, lecteur, radar, lumières |
+| Colliers de serrage, 2,5 mm de large, 15 cm de long | une quinzaine | cartes (10) et fils |
+| Mousse adhésive double face, colle pour plastique | un peu | touche, micro, nez, lecteur, radar |
+| Colle époxy à deux composants | un peu | la prise USB-C : c'est elle qui la retient |
 | Fil souple : 0,3 mm² pour le 5 V et le GND, 0,1 mm² pour le reste | 3 m et 5 m | |
 | Connecteurs JST-XH ou Dupont | 4 broches et plus | entre le mécanisme et le visage, et entre le mécanisme et la calotte, pour pouvoir les retirer |
 | Filament PLA mat clair, pour le corps | 260 g | pas de filament chargé en carbone ou en métal : il gêne le Wi-Fi, les badges et le radar |
@@ -110,7 +111,7 @@ Une imprimante 3D avec un plateau de 180 mm au moins, un fer à souder, un multi
 | Cote utilisée | Source | Confiance |
 |---|---|---|
 | Moteur : Ø 28 mm, 20 mm d'épaisseur, axe de 5 mm et 3 mm entre méplats | [ProtoSupplies](https://protosupplies.com/product/stepper-motor-with-uln2003a-driver-board/) | bonne |
-| Moteur : trous à 35 mm, axe décalé de 8 mm | [KapyCAD](https://kapycad.com/en/academy/power-and-motors/28byj-48-and-uln2003). [BerryBase](https://www.berrybase.de/en/28byj-48-stepper-motor-5v-dc-uln2003a-driver-board) écrit 32 mm | **à mesurer** |
+| Moteur : trous à 35 mm, axe décalé de 8 mm | [KapyCAD](https://kapycad.com/en/academy/power-and-motors/28byj-48-and-uln2003). [BerryBase](https://www.berrybase.de/en/28byj-48-stepper-motor-5v-dc-uln2003a-driver-board) écrit 32 mm | bonne : l'écart de 35 mm a été vérifié en vrai, sur une pièce imprimée |
 | Écran rond : 32,4 mm visibles | écrit au dos de la carte | bonne |
 | Écran rond : carte de 36 × 44 mm | [Otronic](https://www.otronic.fr/fr/lcd-tft-rond-1-28-240-240-gc9a01-spi-pour-arduino) | bonne |
 | Écran rond : coins coupés, centre de la vitre, place des broches | relevés sur deux photos de la carte, redressées | à 0,5 mm près : `cale-ecran` le vérifie |

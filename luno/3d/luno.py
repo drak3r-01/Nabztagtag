@@ -34,6 +34,7 @@ MAGNET_FIT = 0.16       # l'aimant dans l'axe, sur le diamètre
 SCREW = 2.6             # avant-trou d'une vis M3 qui taille le plastique
 # ───────────── La forme ─────────────
 A, B, N = 60.0, 54.0, 3.3               # demi-largeur, demi-profondeur, rondeur
+TAB = 1.6              # la patte de la rehausse, prise sous les vis du plateau
 FLOOR, WAIST, TOP, M = 14.0, 62.0, 150.0, 3.4
 WALL = 2.4
 EAR_Z = 112.0
@@ -96,6 +97,7 @@ def face(grow, y0, y1, grow1=None):
 
 
 CORNERS = [(-35.5, FACE_Z - 23.5), (35.5, FACE_Z - 23.5), (-36.5, FACE_Z + 16), (36.5, FACE_Z + 16)]  # les aimants du visage
+MAGNETS = [(x - math.copysign(.6, x), z + .6) if z < FACE_Z else (x, z) for x, z in CORNERS]    # en bas, un peu rentrés : sinon ils dépassent du coin du visage
 CROWN = [(x, y) for x in (-33, 33) for y in (-27, 27)]                    # ceux de la calotte
 
 
@@ -201,7 +203,7 @@ def attaches(p):
     """Au dos d'un visage : le logement du micro, les quatre aimants, et de quoi glisser un ongle."""
     y1 = FACE_Y + 3.5
     p -= rod_y(MIC / 2 + SLIDE, y1 - 1, y1 + 1, 0, FACE_Z + 21.5) + rod_x(2, -6, 6, y1, FACE_Z - FACE_B)
-    return p - total([rod_y(CLICK[0] / 2 + .1, y1 - CLICK[1] - .15, y1 + 1, x, z) for x, z in CORNERS])
+    return p - total([rod_y(CLICK[0] / 2 + .1, y1 - CLICK[1] - .15, y1 + 1, x, z) for x, z in MAGNETS])
 
 
 def circuit(y0, y1, gap=0.0):
@@ -385,8 +387,14 @@ def plateau():
     return p
 
 
-def rehausse():  # un cadre léger : le lecteur de badges passe à 1 cm du sommet, loin des moteurs
-    return box(-21, 21, -17.5, 22.5, 131.1, 139) - box(-18.6, 18.6, -15.1, 20.1, 131, 140) - box(-12, 12, -30, 40, 131, 137)
+def rehausse():
+    """Elle met le lecteur de badges à 1 cm du sommet, loin des moteurs. Les quatre vis du plateau la serrent ; un collier serre le lecteur."""
+    p = box(-23, 23, -19.2, 22.5, 131, 131 + TAB) - box(-13, 13, -14, 19, 130, 140)
+    for x in (-1, 1):
+        p += box(*sorted((x * 13, x * 21)), -6, 9, 131, 139) - box(*sorted((x * 12, x * 22)), .6, 3.9, 133.4, 135.2)      # un pilier, et le passage du collier
+        p -= total([cyl(1.7, 9, n=24).translate([x * (PLATE - 6), y, 129]) for y in (-16, 18)])
+    for y in (-17.5, 20.1): p += box(-15, 15, y, y + 2.4, 131, 139) - box(-9, 9, y - 1, y + 4, 131 + TAB, 136.5)
+    return p
 
 
 def support_ventre():

@@ -128,7 +128,7 @@ def draw():
         text(226, y + 62 + dy, {"5V": "5 V", "GND": "GND, commun à tout"}[kind], 14, c, weight=600)
     cap = 440
     out.append(f'<path d="M{cap} {y + 96}V{y + 110}M{cap} {y + 124}V{y + 138}" stroke="#1c1c20" stroke-width="3"/><path d="M{cap - 20} {y + 110}H{cap + 20}" stroke="#1c1c20" stroke-width="5"/><path d="M{cap - 20} {y + 126}Q{cap} {y + 116} {cap + 20} {y + 126}" stroke="#1c1c20" stroke-width="5" fill="none"/>')
-    text(cap + 32, y + 122, "1000 µF, 10 V : sa patte marquée − au GND", 14)
+    text(cap + 32, y + 122, "470 µF, 10 V ou plus : sa patte marquée − au GND", 14)
     for i, line in enumerate(("Sur le 5 V : les 2 cartes moteur, la broche 5V de l'ESP32, le ruban, l'adaptateur, l'ampli, le radar.",
                               "Sur le 3V3 de l'ESP32 : les écrans, le micro, les capteurs d'oreille, le lecteur de badges, la touche.",
                               "Le micro et les écrans ne supportent pas le 5 V.")):
